@@ -16,6 +16,7 @@ import json
 import os
 import secrets
 import threading
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -28,14 +29,19 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-palavra-dono-v9"
+VERSAO_SITE = "2026-12-29-palavra-acentos-v10"
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
 
 
 def hash_palavra_dono(texto):
-    normalizado = " ".join(str(texto).split()).lower()
-    return hashlib.sha256((PALAVRA_DONO_SALT + normalizado).encode()).hexdigest()
+    # Sem acento e sem pontuação nas pontas: a Clair compara do mesmo
+    # jeito, então digitar com ou sem acento no DM reconhece igual.
+    t = unicodedata.normalize("NFC", str(texto))
+    t = " ".join(t.split()).lower().strip(" .!?,;:")
+    t = "".join(c for c in unicodedata.normalize("NFD", t)
+                if unicodedata.category(c) != "Mn")
+    return hashlib.sha256((PALAVRA_DONO_SALT + t).encode()).hexdigest()
 
 DEFAULT_CONFIG = {
     "perfil": {
