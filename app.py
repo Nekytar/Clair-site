@@ -32,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-sem-emojis-ui-v22"
+VERSAO_SITE = "2026-12-29-repaginada-v23"
 # Gabriel não gostou da aba Emojis nem dos controles de emoji do
 # status na aba Perfil e pediu tirar por enquanto ("depois bota
 # depois"). False esconde só a interface: backend, catálogo e o
@@ -498,7 +498,67 @@ overflow-wrap:anywhere;outline:none;cursor:text}
 .pbio .spoiler.aberto{color:inherit}
 @media(max-width:560px){.wrap{padding:12px 10px 110px}.card{padding:14px}h1{font-size:1.5rem;margin-top:14px}
 .sub{margin-bottom:14px}.bv-sticky{top:56px}}
+
+/* ===== Repaginada v23: mais bonito e fácil de identificar ===== */
+:root{--vermelho:#e11d2e;--vermelho-escuro:#8f1220;--borda:#402a30;--texto:#f2eaea;--muted:#b59a9e}
+body{font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+background-image:radial-gradient(ellipse at 50% -10%,#4a0d16 0%,#0a0a0c 58%)}
+h1,.sub,.card h2,.grupo-titulo,.btn{font-family:Georgia,'Times New Roman',serif}
+.topo{text-align:center;padding-top:6px}
+.eyes{font-size:1.35rem}
+.card{background:linear-gradient(180deg,rgba(28,19,23,.96),rgba(16,12,15,.96));
+border:1px solid var(--borda);border-radius:18px;padding:18px 16px;
+box-shadow:0 12px 34px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.04)}
+.card h2{display:flex;align-items:center;gap:10px;font-size:1.18rem;letter-spacing:.14em;
+color:#fff;margin:0 0 4px}
+.card h2 .h2-ico{font-size:1.25rem}
+.aba-desc{color:var(--muted);font-size:.9rem;line-height:1.45;margin:0 0 8px}
+.grupo{border-top:1px solid #332027;margin-top:22px;padding-top:6px}
+.grupo:first-of-type{border-top:none;margin-top:8px}
+.grupo-titulo{display:flex;align-items:center;gap:9px;color:#ffb3ba;font-size:1.02rem;
+letter-spacing:.06em;margin:14px 0 2px;font-weight:normal}
+.grupo-titulo .g-ico{background:#2b1418;border:1px solid #7d1a28;border-radius:10px;
+width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;font-size:1rem;flex:none}
+.grupo-desc{color:var(--muted);font-size:.85rem;line-height:1.45;margin:2px 0 4px 43px}
+label{color:#e8d5d8;font-weight:600;font-size:.95rem;margin:16px 0 6px}
+.hint{line-height:1.5}
+input[type=text],input[type=password],textarea,select{border-radius:12px;padding:13px 14px;
+background:#100c0f;transition:border-color .15s,box-shadow .15s}
+input[type=text]:focus,input[type=password]:focus,textarea:focus,select:focus{
+border-color:var(--vermelho);box-shadow:0 0 0 3px rgba(225,29,46,.28);outline:none}
+input[type=color]{border-radius:12px;background:#100c0f;cursor:pointer}
+input[type=file]{width:100%;background:#100c0f;border:1px dashed #7d1a28;border-radius:12px;
+padding:13px;color:#e8d5d8;font-size:.95rem}
+input[type=file]::file-selector-button{background:#2b1418;color:#ffb3ba;border:1px solid #7d1a28;
+border-radius:9px;padding:9px 14px;margin-right:10px;font-family:inherit;cursor:pointer}
+input[type=range]{accent-color:var(--vermelho)}
+.tabs{gap:8px;padding:12px 2px;background:rgba(10,10,12,.96)}
+.tabs button{border-radius:14px;padding:12px 16px;font-size:.95rem;font-weight:600;
+display:inline-flex;align-items:center;gap:7px;min-height:48px}
+.tabs button.ativa{background:linear-gradient(180deg,#b31226,#7d0c1a);border-color:var(--vermelho)}
+.row{padding:14px 2px}
+.row span{font-weight:600}
+label.switch{margin:0;display:inline-block}
+.switch{width:56px;height:32px}
+.slider{border-radius:32px}
+.slider:before{width:26px;height:26px}
+.switch input:checked + .slider:before{transform:translateX(24px)}
+.switch input:focus-visible + .slider{box-shadow:0 0 0 3px rgba(225,29,46,.45)}
+details.bloco{border-radius:14px;background:rgba(255,255,255,.02)}
+details.bloco>summary{padding:16px;font-weight:700;color:#f2eaea;min-height:52px}
+.btn{border-radius:14px;padding:16px;box-shadow:0 8px 24px rgba(143,18,32,.45)}
+.btn.teste{box-shadow:none}
+.savebar{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+.toast{max-width:min(92vw,520px);white-space:normal;text-align:center;line-height:1.4;
+bottom:calc(96px + env(safe-area-inset-bottom))}
+.prev-label{color:#ffb3ba;font-weight:700}
+.editor-visual{border-radius:12px;padding:13px 14px;background:#100c0f}
+.editor-barra button,.varchip{min-height:40px}
+.msg{line-height:1.45}
+@media(max-width:560px){.grupo-desc{margin-left:0}.tabs button{padding:11px 13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 """
+
 
 STATUS_OPTIONS = [
     ("online", "🟢 Online"),
@@ -555,7 +615,7 @@ EDITOR_JS = r"""
     var PUBLICOS_POR_NOME = {}, PUBLICOS_BUSCANDO = {};
     function normNomeEmoji(n){
       return (n||"").toLowerCase().normalize("NFD")
-        .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"_")
+        .replace(/[\\u0300-\\u036f]/g,"").replace(/[^a-z0-9]+/g,"_")
         .replace(/^_+|_+$/g,"");
     }
     function catalogoPorNome(){
@@ -1375,9 +1435,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             f'id="f-emoji-status" value="{esc(p.get("emoji_status", ""))}">')
         aba_emojis_html = ""
     body = f"""
-    <div class="eyes">● ●</div>
+    <div class="topo"><div class="eyes">● ●</div>
     <h1>CLAIR</h1>
-    <div class="sub">configuração dela, do seu jeito</div>
+    <div class="sub">configuração dela, do seu jeito</div></div>
     {notice}{toast}
     <form method="post" action="/salvar" enctype="multipart/form-data" id="form">
       <div class="msg ok" id="rascunho-aviso" style="display:none">📝 Rascunho restaurado — continua de onde você parou. Aperta Salvar pra valer.</div>
@@ -1392,7 +1452,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         {btn_emojis_html}
       </nav>
 
-      <section class="{cls_sec('perfil')}" id="aba-perfil"><h2>Perfil</h2>
+      <section class="{cls_sec('perfil')}" id="aba-perfil"><h2><span class="h2-ico">👤</span>Perfil</h2>
+        <p class="aba-desc">Como ela aparece no Discord: nome, foto, banner, bio e status.</p>
         <div class="prev-label">Prévia — como fica no Discord</div>
         <div class="pcard">
           <div class="pbanner" id="pv-banner"></div>
@@ -1404,12 +1465,14 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             <div class="pbio" id="pv-bio"></div>
           </div>
         </div>
+<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🏷️</span>Nome</h3><div class="grupo-desc">O nome que aparece pra todo mundo.</div></div>
         <label>Nome no servidor (display name)</label>
         <input type="text" name="nome_exibicao" id="f-nome-exibicao" maxlength="32" value="{esc(p.get('nome_exibicao',''))}" placeholder="ex.: Clair 🖤">
         <div class="hint">É o apelido dela dentro do servidor My World Maiden — o nome grande que aparece lá. Bot não tem display name global no Discord, então esse nome vale só dentro do servidor. Deixa vazio pra tirar o apelido e mostrar só o nome de usuário abaixo.</div>
         <label>Nome de usuário (name tag)</label>
         <input type="text" name="nome" id="f-nome" maxlength="32" value="{esc(p.get('nome',''))}">
         <div class="hint">O nome único dela no Discord. O Discord limita trocas seguidas: se travar, ela espera 1 hora e tenta de novo sozinha. O número antigo no final (tipo #1525) é do Discord e não dá pra tirar — bot mantém esse número.</div>
+<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🖼️</span>Foto e banner</h3><div class="grupo-desc">Escolhe a imagem, arrasta e dá zoom pra encaixar.</div></div>
         <label>Foto de perfil</label>
         <input type="file" name="foto" id="f-foto" accept="image/*">
         <div class="hint">Escolhe a imagem e arrasta pra posicionar no círculo, com zoom no slider ou na pinça. Só o recorte final é enviado, bem leve. Deixe vazio para manter a foto atual.</div>
@@ -1428,6 +1491,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           <input type="range" id="zoom-banner" min="1" max="3" step="0.01" value="1">
           <div class="hint">Arrasta a imagem com o dedo pra encaixar no retângulo.</div>
         </div>
+<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">✍️</span>Bio</h3><div class="grupo-desc">O textinho do perfil dela. Digita :nome: que o emoji aparece inteiro.</div></div>
         <label>Bio</label>
         {editor_barra("f-bio")}
         <div class="editor-visual" id="editor-f-bio" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Bio" data-campo="f-bio" data-placeholder="Escreve aqui… digita :pepe: que o emoji aparece inteiro aqui dentro">{esc(p.get('bio',''))}</div>
@@ -1435,6 +1499,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="emoji-sugestoes" id="sugestoes-f-bio"></div>
         <div class="contador" id="contador-bio"></div>
         <div class="hint">Seleciona um pedaço do texto e toca num botão pra formatar, ou escolhe uma fonte estilizada e toca em Aplicar fonte. Digita <b>:nome:</b> (ex.: :pepe:) que o emoji aparece inteiro aqui dentro da caixa, em tempo real — dos servidores dela ou público, ela importa ao salvar. Na bio do Discord pegam negrito, itálico, sublinhado, riscado, código, spoiler, citação e texto pequeno; título pode aparecer como texto comum em alguns lugares.</div>
+<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🔴</span>Status e atividade</h3><div class="grupo-desc">A bolinha colorida e a frasezinha embaixo do nome.</div></div>
         <label>Status</label>
         <select name="status" id="f-status">{status_opts}</select>
         <div class="hint">A bolinha colorida do lado da foto. Transmitindo deixa a bolinha roxa, igual live na Twitch.</div>
@@ -1456,14 +1521,16 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="hint">Frasezinha embaixo do nome dela, até 128 caracteres. Digita <b>:nome:</b> aqui que o emoji aparece inteiro dentro da caixa e vira o emoji do status. Atenção: no status o Discord <b>não</b> formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.</div>
       </section>
 
-      <section class="{cls_sec('funcoes')}" id="aba-funcoes"><h2>Funções</h2>
-        <div class="hint" style="margin-bottom:8px">Liga e desliga o que ela faz. Verde/vermelho aceso = ligado.</div>
+      <section class="{cls_sec('funcoes')}" id="aba-funcoes"><h2><span class="h2-ico">⚙️</span>Funções</h2>
+        <p class="aba-desc">Liga e desliga o que ela faz. Chavinha acesa em vermelho = ligado.</p>
         {funcoes_html}</section>
 
-      <section class="{cls_sec('autorizados')}" id="aba-autorizados"><h2>Quem pode falar com ela</h2>
+      <section class="{cls_sec('autorizados')}" id="aba-autorizados"><h2><span class="h2-ico">💬</span>Quem pode falar com ela</h2>
+        <p class="aba-desc">Além de você, quem ela escuta — e a palavra secreta pra ela te reconhecer.</p><div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">👥</span>Pessoas autorizadas</h3></div>
         <label>Uma pessoa por linha: ID do Discord e, se quiser, o nome</label>
         <textarea name="autorizados" placeholder="123456789012345678 Maria">{esc(autorizados_txt)}</textarea>
         <div class="hint">Você, Gabriel, sempre pode. Aqui vão só as outras pessoas. O ID você pega tocando no perfil da pessoa com o Modo Desenvolvedor ligado.</div>
+<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🔑</span>Palavra secreta do dono</h3><div class="grupo-desc">Só funciona no privado dela.</div></div>
         <label>Palavra secreta do dono (só no privado dela)</label>
         <input type="password" name="palavra_dono" id="f-palavra-dono" autocomplete="off" maxlength="100" placeholder="{"Já tem palavra definida — digita só pra trocar" if cfg.get("palavra_dono_hash") else "Nenhuma palavra definida"}">
         <div class="hint">{"✅ Já existe uma palavra definida. Deixa vazio pra manter a mesma." if cfg.get("palavra_dono_hash") else "Nenhuma palavra definida ainda."} Quem mandar essa palavra no privado dela é reconhecido como você por 1 hora, e ela te avisa na conta principal. A palavra não fica guardada aqui, só uma impressão dela.</div>
@@ -1472,7 +1539,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           <span class="slider"></span></label></div>
       </section>
 
-      <section class="{cls_sec('moderacao')}" id="aba-moderacao"><h2>Moderação</h2>
+      <section class="{cls_sec('moderacao')}" id="aba-moderacao"><h2><span class="h2-ico">🛡️</span>Moderação</h2>
+        <p class="aba-desc">O que ela faz quando alguém escreve palavra proibida no servidor.</p><div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🚫</span>Palavras proibidas</h3></div>
         <label>Palavras bloqueadas (uma por linha)</label>
         <textarea name="palavras">{esc(palavras_txt)}</textarea>
         <div class="hint">Se alguém escrever uma dessas, ela age na hora. Você nunca é castigado.</div>
@@ -1482,6 +1550,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="row"><span>Te avisar no privado<small>Quem foi, onde e quantas vezes</small></span>
           <label class="switch"><input type="checkbox" name="mod_avisar"{" checked" if m.get('avisar_gabriel') else ""}>
           <span class="slider"></span></label></div>
+<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🔇</span>Castigos</h3><div class="grupo-desc">Silêncio que aumenta a cada vez, até o banimento.</div></div>
         <label>Castigo de silêncio, em minutos (1ª, 2ª, 3ª, 4ª vez)</label>
         <input type="text" name="mutes" value="{esc(mutes_txt)}">
         <div class="hint">Exemplo: 2, 3, 4, 5 — cada vez que a pessoa repete, o silêncio aumenta.</div>
@@ -1490,7 +1559,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="hint">Na vez que você escolher, ela bane a pessoa de vez.</div>
       </section>
 
-      <section class="{cls_sec('bemvindos')}" id="aba-bemvindos"><h2>Bem-vindos</h2>
+      <section class="{cls_sec('bemvindos')}" id="aba-bemvindos"><h2><span class="h2-ico">👋</span>Bem-vindos</h2>
+        <p class="aba-desc">A mensagem que ela manda quando alguém novo entra no servidor.</p><div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">⚡</span>Ligar e onde mandar</h3></div>
         <div class="row"><span>Boas-vindas ligadas<small>Quando alguém novo entrar no servidor</small></span>
           <label class="switch"><input type="checkbox" name="bv_ligado" id="f-bv-ligado"{" checked" if bv.get('ligado') else ""}>
           <span class="slider"></span></label></div>
@@ -2324,10 +2394,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     }});
     if($("emoji-codigo-btn")) $("emoji-codigo-btn").addEventListener("click",function(){{
       var bruto=($("emoji-codigo-manual").value||"").trim();
-      var m=bruto.match(/<a?:[A-Za-z0-9_]{{2,32}}:\d{{5,25}}>/);
+      var m=bruto.match(/<a?:[A-Za-z0-9_]{{2,32}}:\\d{{5,25}}>/);
       if(!m){{mostrarToast("Código inválido. Cola um código tipo <a:nome:123456789012345678>.",true);return;}}
       var nome=(m[0].match(/<a?:([A-Za-z0-9_]+):/)||[])[1]||"emoji";
-      var id=(m[0].match(/:(\d+)>/)||[])[1]||"";
+      var id=(m[0].match(/:(\\d+)>/)||[])[1]||"";
       enviarPedidoEmoji(this,{{tipo:"codigo",item_id:id,nome:nome,codigo:m[0]}});
     }});
     function enviarPedidoEmoji(b,extra){{
