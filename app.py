@@ -241,7 +241,7 @@ def esc(v):
     return html.escape(str(v), quote=True)
 
 
-def dashboard_page(cfg, msg="", erro=""):
+def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     p, f, m = cfg["perfil"], cfg["funcoes"], cfg["moderacao"]
     bv = cfg.get("bem_vindos") or {}
     notice = ""
@@ -281,26 +281,33 @@ def dashboard_page(cfg, msg="", erro=""):
     toast = f'<div class="toast" id="toast">✓ {esc(msg)}</div>' if msg else ""
     teste_cfg = bv.get("teste") or {}
     teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
-    aba_teste = msg.startswith("Teste pedido")
-    cls_perfil_btn = "" if aba_teste else ' class="ativa"'
-    cls_bv_btn = ' class="ativa"' if aba_teste else ""
-    cls_perfil_sec = "card" if aba_teste else "card visivel"
-    cls_bv_sec = "card visivel" if aba_teste else "card"
+    if aba not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao"):
+        aba = "bemvindos" if msg.startswith("Teste pedido") else "perfil"
+    try:
+        pos = max(0, min(100000, int(pos)))
+    except (TypeError, ValueError):
+        pos = 0
+    def cls_btn(nome):
+        return ' class="ativa"' if aba == nome else ""
+    def cls_sec(nome):
+        return "card visivel" if aba == nome else "card"
     body = f"""
     <div class="eyes">● ●</div>
     <h1>CLAIR</h1>
     <div class="sub">configuração dela, do seu jeito</div>
     {notice}{toast}
     <form method="post" action="/salvar" enctype="multipart/form-data" id="form">
+      <input type="hidden" name="aba_atual" id="f-aba" value="{aba}">
+      <input type="hidden" name="posicao" id="f-pos" value="{pos}">
       <nav class="tabs" id="tabs">
-        <button type="button" data-aba="perfil"{cls_perfil_btn}>👤 Perfil</button>
-        <button type="button" data-aba="funcoes">⚙️ Funções</button>
-        <button type="button" data-aba="bemvindos"{cls_bv_btn}>👋 Bem-vindos</button>
-        <button type="button" data-aba="autorizados">💬 Quem pode falar</button>
-        <button type="button" data-aba="moderacao">🛡️ Moderação</button>
+        <button type="button" data-aba="perfil"{cls_btn("perfil")}>👤 Perfil</button>
+        <button type="button" data-aba="funcoes"{cls_btn("funcoes")}>⚙️ Funções</button>
+        <button type="button" data-aba="bemvindos"{cls_btn("bemvindos")}>👋 Bem-vindos</button>
+        <button type="button" data-aba="autorizados"{cls_btn("autorizados")}>💬 Quem pode falar</button>
+        <button type="button" data-aba="moderacao"{cls_btn("moderacao")}>🛡️ Moderação</button>
       </nav>
 
-      <section class="{cls_perfil_sec}" id="aba-perfil"><h2>Perfil</h2>
+      <section class="{cls_sec('perfil')}" id="aba-perfil"><h2>Perfil</h2>
         <div class="prev-label">Prévia — como fica no Discord</div>
         <div class="pcard">
           <div class="pbanner" id="pv-banner"></div>
@@ -331,17 +338,17 @@ def dashboard_page(cfg, msg="", erro=""):
         <div class="hint">Frasezinha embaixo do nome dela.</div>
       </section>
 
-      <section class="card" id="aba-funcoes"><h2>Funções</h2>
+      <section class="{cls_sec('funcoes')}" id="aba-funcoes"><h2>Funções</h2>
         <div class="hint" style="margin-bottom:8px">Liga e desliga o que ela faz. Verde/vermelho aceso = ligado.</div>
         {funcoes_html}</section>
 
-      <section class="card" id="aba-autorizados"><h2>Quem pode falar com ela</h2>
+      <section class="{cls_sec('autorizados')}" id="aba-autorizados"><h2>Quem pode falar com ela</h2>
         <label>Uma pessoa por linha: ID do Discord e, se quiser, o nome</label>
         <textarea name="autorizados" placeholder="123456789012345678 Maria">{esc(autorizados_txt)}</textarea>
         <div class="hint">Você, Gabriel, sempre pode. Aqui vão só as outras pessoas. O ID você pega tocando no perfil da pessoa com o Modo Desenvolvedor ligado.</div>
       </section>
 
-      <section class="card" id="aba-moderacao"><h2>Moderação</h2>
+      <section class="{cls_sec('moderacao')}" id="aba-moderacao"><h2>Moderação</h2>
         <label>Palavras bloqueadas (uma por linha)</label>
         <textarea name="palavras">{esc(palavras_txt)}</textarea>
         <div class="hint">Se alguém escrever uma dessas, ela age na hora. Você nunca é castigado.</div>
@@ -359,7 +366,7 @@ def dashboard_page(cfg, msg="", erro=""):
         <div class="hint">Na vez que você escolher, ela bane a pessoa de vez.</div>
       </section>
 
-      <section class="{cls_bv_sec}" id="aba-bemvindos"><h2>Bem-vindos</h2>
+      <section class="{cls_sec('bemvindos')}" id="aba-bemvindos"><h2>Bem-vindos</h2>
         <div class="row"><span>Boas-vindas ligadas<small>Quando alguém novo entrar no servidor</small></span>
           <label class="switch"><input type="checkbox" name="bv_ligado" id="f-bv-ligado"{" checked" if bv.get('ligado') else ""}>
           <span class="slider"></span></label></div>
@@ -474,12 +481,14 @@ def dashboard_page(cfg, msg="", erro=""):
         b.classList.add("ativa");
         document.querySelectorAll("section.card").forEach(function(x){{x.classList.remove("visivel")}});
         $("aba-"+b.dataset.aba).classList.add("visivel");
+        $("f-aba").value=b.dataset.aba;
         window.scrollTo({{top:0,behavior:"smooth"}});
       }});
     }});
     $("btn-teste").addEventListener("click",function(){{$("f-acao").value="teste"}});
     $("btn-salvar").addEventListener("click",function(){{$("f-acao").value=""}});
     $("form").addEventListener("submit",function(e){{
+      $("f-pos").value=Math.round(window.scrollY||0);
       var teste = $("f-acao").value==="teste";
       var btn = teste ? $("btn-teste") : $("btn-salvar");
       btn.textContent = teste ? "Pedindo teste…" : "Salvando…";
@@ -490,6 +499,8 @@ def dashboard_page(cfg, msg="", erro=""):
     }});
     var toast=$("toast"); if(toast) setTimeout(function(){{toast.style.display="none"}},5000);
     atualizar();
+    var posSalva=parseInt($("f-pos").value||"0",10);
+    if(posSalva>0) setTimeout(function(){{window.scrollTo(0,posSalva)}},30);
     </script>"""
     return page("Clair — configuração", body)
 
@@ -606,7 +617,7 @@ class Handler(BaseHTTPRequestHandler):
                 msg = "Salvo! Ela pega em poucos segundos 🖤"
             else:
                 msg = ""
-            return self.send_html(dashboard_page(load_config(), msg=msg))
+            return self.send_html(dashboard_page(load_config(), msg=msg, aba=(query.get("aba") or ["perfil"])[0], pos=(query.get("pos") or ["0"])[0]))
         return self.send_html(page("404", '<div class="msg err">Página não encontrada.</div>'), 404)
 
     def do_POST(self):
@@ -714,7 +725,14 @@ class Handler(BaseHTTPRequestHandler):
             }
 
             save_config(cfg)
-            return self.redirect("/?teste=1" if pedir_teste else "/?salvo=1")
+            aba_volta = fields.get("aba_atual", "perfil")
+            if aba_volta not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao"):
+                aba_volta = "bemvindos" if pedir_teste else "perfil"
+            try:
+                pos_volta = max(0, min(100000, int(fields.get("posicao") or 0)))
+            except ValueError:
+                pos_volta = 0
+            return self.redirect(f"/?{'teste' if pedir_teste else 'salvo'}=1&aba={aba_volta}&pos={pos_volta}")
         return self.send_html(page("404", '<div class="msg err">Página não encontrada.</div>'), 404)
 
 
