@@ -14,11 +14,13 @@ import hmac
 import html
 import json
 import os
+import re
 import secrets
 import threading
 import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
+from urllib.request import Request, urlopen
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
@@ -30,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-nome-servidor-v13"
+VERSAO_SITE = "2026-12-29-emojis-publicos-v14"
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
 
@@ -153,6 +155,56 @@ def save_emojis_state(state):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False)
         os.replace(tmp, EMOJIS_STATE_PATH)
+
+
+# ---------- emojis públicos (emoji.gg) ----------
+# A API pública do emoji.gg devolve o catálogo inteiro (imagem no CDN
+# deles, sem código do Discord). Buscamos no máximo a cada 6 horas e
+# filtramos aqui; a Clair importa o escolhido como emoji dela mesma.
+_EMOJIS_PUBLICOS_CACHE = {"quando": 0.0, "itens": []}
+_EMOJIS_PUBLICOS_LOCK = threading.Lock()
+EMOJIS_PUBLICOS_TTL = 6 * 60 * 60
+
+
+def buscar_emojis_publicos(termo):
+    import time as _time
+
+    termo = " ".join(str(termo or "").split())[:60]
+    with _EMOJIS_PUBLICOS_LOCK:
+        idade = _time.time() - _EMOJIS_PUBLICOS_CACHE["quando"]
+        if idade > EMOJIS_PUBLICOS_TTL or not _EMOJIS_PUBLICOS_CACHE["itens"]:
+            try:
+                req = Request("https://emoji.gg/api/", headers={
+                    "User-Agent": "ClairSite/1.0 (painel do dono)"})
+                with urlopen(req, timeout=25) as resp:
+                    dados = json.loads(resp.read().decode("utf-8", "replace"))
+                itens = []
+                for item in dados if isinstance(dados, list) else []:
+                    url = str(item.get("image") or "")
+                    nome = str(item.get("title") or "")[:64]
+                    if not nome or not re.fullmatch(
+                            r"https://cdn3\.emoji\.gg/emojis/[A-Za-z0-9_.-]+", url):
+                        continue
+                    itens.append({
+                        "id": str(item.get("id") or ""),
+                        "nome": nome,
+                        "animado": url.lower().endswith(".gif"),
+                        "url": url,
+                        "servidor": "emoji.gg (público)",
+                        "faves": int(item.get("faves") or 0),
+                    })
+                if itens:
+                    _EMOJIS_PUBLICOS_CACHE["itens"] = itens
+                    _EMOJIS_PUBLICOS_CACHE["quando"] = _time.time()
+            except Exception:
+                if not _EMOJIS_PUBLICOS_CACHE["itens"]:
+                    raise
+        catalogo = list(_EMOJIS_PUBLICOS_CACHE["itens"])
+    palavras = [w for w in re.split(r"[^a-z0-9]+", termo.lower()) if w]
+    achados = [x for x in catalogo
+               if all(w in x["nome"].lower() for w in palavras)]
+    achados.sort(key=lambda x: (-x["faves"], x["nome"].lower()))
+    return achados[:60], len(catalogo)
 
 
 def _limpar_item_catalogo(item):
@@ -715,6 +767,17 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="emoji-grid" id="emoji-grade"></div>
         <div class="prev-label">Figurinhas</div>
         <div class="emoji-grid fig-grid" id="figurinha-grade"></div>
+        <div class="prev-label">🌐 Emojis públicos (emoji.gg)</div>
+        <div class="hint">Emojis de fora, sem ela estar no servidor dono: ela importa o escolhido como emoji dela mesma e manda no canal, inclusive animado.</div>
+        <label>Buscar emoji público</label>
+        <input type="text" id="emoji-publico-busca" placeholder="ex.: cat, pepe, anime, heart">
+        <button class="btn teste" type="button" id="emoji-publico-btn">🔎 Buscar públicos</button>
+        <div class="hint" id="emoji-publico-status"></div>
+        <div class="emoji-grid" id="emoji-publico-grade"></div>
+        <label>Colar código de emoji</label>
+        <input type="text" id="emoji-codigo-manual" placeholder="ex.: &lt;a:nome:123456789012345678&gt;">
+        <button class="btn teste" type="button" id="emoji-codigo-btn">📨 Mandar esse código no canal</button>
+        <div class="hint">Viu um emoji em outro servidor? Cola o código dele aqui que ela manda pelo código mesmo.</div>
       </section>
 
       <div class="hint" style="text-align:center;margin-top:16px">
@@ -1173,16 +1236,52 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       catch(e){{mostrarToast("Não consegui copiar. O código é "+txt,true)}}
       document.body.removeChild(ta);
     }}
-    document.getElementById("aba-emojis").addEventListener("click",function(e){{
-      var b=e.target.closest("button[data-acao-emoji]"); if(!b) return;
-      if(b.dataset.acaoEmoji==="copiar"){{copiarTexto(b.dataset.codigo); return;}}
+    function emojiPublicoHtml(item){{
+      return '<div class="emoji-item"><img src="'+escHtml(item.url)+'" alt="" loading="lazy">'+
+        '<div class="enome">'+escHtml(item.nome)+'</div>'+
+        (item.animado?'<div class="eanim">animado</div>':"")+
+        '<div class="eserv">emoji.gg (público)</div>'+
+        '<button type="button" data-acao-emoji="copiar" data-codigo="'+escHtml(item.url)+'">📋 Copiar link da imagem</button>'+
+        '<button type="button" data-acao-emoji="enviar" data-tipo="publico" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-url="'+escHtml(item.url)+'">📨 Mandar no canal</button></div>';
+    }}
+    function buscarPublicos(){{
+      var termo=($("emoji-publico-busca").value||"").trim();
+      var st=$("emoji-publico-status");
+      if(!termo){{st.textContent="Escreve um nome pra buscar, ex.: cat, pepe, anime.";return;}}
+      st.textContent="Buscando no emoji.gg…";
+      fetch("/api/emojis/publicos?q="+encodeURIComponent(termo),{{credentials:"same-origin"}})
+        .then(function(r){{return r.json().then(function(d){{return {{ok:r.ok,d:d}}}})}})
+        .then(function(res){{
+          if(!res.ok || !res.d.ok) throw new Error((res.d&&res.d.erro)||"A busca falhou.");
+          $("emoji-publico-grade").innerHTML=(res.d.itens||[]).map(emojiPublicoHtml).join("");
+          st.textContent=(res.d.itens||[]).length
+            ? (res.d.itens.length+" emojis públicos achados pra '"+termo+"'.")
+            : "Nenhum emoji público com esse nome. Tenta outra palavra, em inglês costuma achar mais.";
+        }})
+        .catch(function(erro){{st.textContent=erro.message||"Não consegui buscar agora. Tenta de novo daqui a pouco.";}});
+    }}
+    $("emoji-publico-btn").addEventListener("click",buscarPublicos);
+    $("emoji-publico-busca").addEventListener("keydown",function(e){{
+      if(e.key==="Enter"){{e.preventDefault();buscarPublicos();}}}});
+    $("emoji-codigo-btn").addEventListener("click",function(){{
+      var bruto=($("emoji-codigo-manual").value||"").trim();
+      var m=bruto.match(/<a?:[A-Za-z0-9_]{{2,32}}:\d{{5,25}}>/);
+      if(!m){{mostrarToast("Código inválido. Cola um código tipo <a:nome:123456789012345678>.",true);return;}}
+      var nome=(m[0].match(/<a?:([A-Za-z0-9_]+):/)||[])[1]||"emoji";
+      var id=(m[0].match(/:(\d+)>/)||[])[1]||"";
+      enviarPedidoEmoji(this,{{tipo:"codigo",item_id:id,nome:nome,codigo:m[0]}});
+    }});
+    function enviarPedidoEmoji(b,extra){{
       var canal=($("f-emoji-canal").value||"").trim()||"comandos-bot";
       var pedidoId=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
       b.disabled=true; var rotulo=b.textContent; b.textContent="Pedindo…";
+      var corpo={{tipo:extra.tipo,item_id:extra.item_id,nome:extra.nome,
+        canal:canal,pedido_id:pedidoId}};
+      if(extra.url) corpo.url=extra.url;
+      if(extra.codigo) corpo.codigo=extra.codigo;
       fetch("/api/emojis/enviar",{{method:"POST",credentials:"same-origin",
         headers:{{"Content-Type":"application/json"}},
-        body:JSON.stringify({{tipo:b.dataset.tipo,item_id:b.dataset.id,
-          nome:b.dataset.nome,canal:canal,pedido_id:pedidoId}})}})
+        body:JSON.stringify(corpo)}})
         .then(function(r){{return r.json().then(function(d){{return {{ok:r.ok,d:d}}}})}})
         .then(function(res){{
           if(!res.ok || !res.d.ok) throw new Error((res.d&&res.d.erro)||"Não consegui pedir.");
@@ -1201,6 +1300,12 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         }})
         .catch(function(erro){{mostrarToast(erro.message||"Não consegui falar com o site.",true)}})
         .then(function(){{b.disabled=false;b.textContent=rotulo}});
+    }}
+    document.getElementById("aba-emojis").addEventListener("click",function(e){{
+      var b=e.target.closest("button[data-acao-emoji]"); if(!b) return;
+      if(b.dataset.acaoEmoji==="copiar"){{copiarTexto(b.dataset.codigo); return;}}
+      enviarPedidoEmoji(b,{{tipo:b.dataset.tipo,item_id:b.dataset.id,
+        nome:b.dataset.nome,url:b.dataset.url||""}});
     }});
     renderEmojis();
     // Rascunho local: o celular pode matar a aba em segundo plano e
@@ -1394,6 +1499,20 @@ class Handler(BaseHTTPRequestHandler):
             if not self.logged_in():
                 return self.send_json({"erro": "sessão vencida"}, 401)
             return self.send_json(load_emojis_state())
+        if path == "/api/emojis/publicos":
+            if not self.logged_in():
+                return self.send_json(
+                    {"ok": False, "erro": "Sessão vencida. Recarrega a página e entra de novo."}, 401)
+            termo = (parse_qs(urlparse(self.path).query).get("q") or [""])[0]
+            if not termo.strip():
+                return self.send_json(
+                    {"ok": False, "erro": "Escreve um nome pra buscar."}, 400)
+            try:
+                itens, total = buscar_emojis_publicos(termo)
+            except Exception:
+                return self.send_json(
+                    {"ok": False, "erro": "O emoji.gg não respondeu agora. Tenta de novo daqui a pouco — os emojis dos seus servidores continuam aqui em cima."}, 502)
+            return self.send_json({"ok": True, "itens": itens, "total": total})
         if path.startswith("/img/"):
             if not self.logged_in():
                 return self.send_json({"erro": "sessão vencida"}, 401)
@@ -1524,8 +1643,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": False, "erro": "Pedido inválido."}, 400)
             tipo = str(dados.get("tipo") or "")
             item_id = str(dados.get("item_id") or "")
-            if tipo not in ("emoji", "figurinha") or not item_id.isdigit():
+            url_publica = str(dados.get("url") or "")
+            codigo = str(dados.get("codigo") or "").strip()
+            if tipo not in ("emoji", "figurinha", "publico", "codigo") \
+                    or not item_id.isdigit():
                 return self.send_json({"ok": False, "erro": "Item inválido."}, 400)
+            if tipo == "publico" and not re.fullmatch(
+                    r"https://cdn3\.emoji\.gg/emojis/[A-Za-z0-9_.-]+", url_publica):
+                return self.send_json(
+                    {"ok": False, "erro": "Imagem pública inválida."}, 400)
+            if tipo == "codigo" and not re.fullmatch(
+                    r"<a?:[A-Za-z0-9_]{2,32}:\d{5,25}>", codigo):
+                return self.send_json(
+                    {"ok": False, "erro": "Código inválido. Cola um código tipo <a:nome:123456789012345678>."}, 400)
             cfg = load_config()
             emojis_cfg = cfg.get("emojis") or {}
             anterior = emojis_cfg.get("pedido") or {}
@@ -1544,6 +1674,8 @@ class Handler(BaseHTTPRequestHandler):
                     "id": novo_id, "tipo": tipo, "item_id": item_id,
                     "nome": str(dados.get("nome") or "")[:64],
                     "canal": canal,
+                    "url": url_publica if tipo == "publico" else "",
+                    "codigo": codigo if tipo == "codigo" else "",
                     "quando": _dt.datetime.now(_dt.timezone.utc).isoformat(),
                     "pedido_id": pedido_id,
                 },
