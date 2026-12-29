@@ -152,6 +152,42 @@ img.preview{max-width:120px;border-radius:50%;border:2px solid #8f1220;display:b
 img.preview.banner{max-width:100%;border-radius:10px}
 .login{max-width:380px;margin:12vh auto 0}
 a{color:#ff8291}
+.tabs{position:sticky;top:0;z-index:20;display:flex;gap:6px;overflow-x:auto;padding:10px 2px;background:rgba(10,10,12,.94);backdrop-filter:blur(6px)}
+.tabs button{flex:1 0 auto;background:#1c1418;color:#d8c3c6;border:1px solid #402a30;border-radius:999px;padding:10px 14px;font-family:inherit;font-size:.92rem;cursor:pointer}
+.tabs button.ativa{background:#8f1220;color:#fff;border-color:#e11d2e;box-shadow:0 0 14px rgba(225,29,46,.45)}
+section.card{display:none}section.card.visivel{display:block}
+.savebar{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:12px 16px;background:rgba(10,10,12,.95);border-top:1px solid #402a30}
+.savebar .btn{max-width:728px;margin:0 auto}
+.wrap{padding-bottom:110px}
+.toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:40;background:#12261a;border:1px solid #2f9e5f;color:#c9f5d8;border-radius:999px;padding:12px 20px;box-shadow:0 8px 30px rgba(0,0,0,.6);font-size:.95rem;white-space:nowrap}
+.prev-label{margin:20px 0 8px;color:#e8b4b8;letter-spacing:.18em;text-transform:uppercase;font-size:.78rem}
+.discord{background:#313338;border-radius:12px;padding:16px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#dbdee1;text-align:left}
+.discord .chan{color:#949ba4;font-size:.85rem;margin-bottom:12px}
+.dmsg{display:flex;gap:12px}
+.davatar{width:40px;height:40px;border-radius:50%;background:#5865f2;flex:none;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:1.1rem;color:#fff;overflow:hidden}
+.davatar img{width:100%;height:100%;object-fit:cover}
+.dname{color:#f2f3f5;font-weight:600;font-size:.98rem}
+.appbadge{background:#5865f2;color:#fff;font-size:.62rem;font-weight:700;border-radius:4px;padding:2px 5px;vertical-align:2px;margin-left:4px}
+.dtime{color:#949ba4;font-size:.75rem;margin-left:6px}
+.embed{background:#2b2d31;border-left:4px solid #e11d2e;border-radius:6px;padding:12px 14px;margin-top:6px;max-width:520px;display:flex;gap:12px}
+.embed .etxt{flex:1;min-width:0}
+.embed .etitle{color:#f2f3f5;font-weight:700;margin-bottom:6px;word-wrap:break-word}
+.embed .edesc{font-size:.92rem;line-height:1.4;white-space:pre-wrap;word-wrap:break-word}
+.embed .efoot{color:#b5bac1;font-size:.75rem;margin-top:10px}
+.embed .ethumb{width:72px;height:72px;border-radius:8px;background:#5865f2;flex:none;display:flex;align-items:center;justify-content:center;font-size:1.8rem;overflow:hidden}
+.mention{background:rgba(88,101,242,.3);color:#c9cdfb;border-radius:4px;padding:0 3px;font-weight:600}
+.dmp{background:#1e1f22;border-radius:12px;padding:14px;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#dbdee1;margin-top:10px}
+.pcard{background:#232428;border-radius:14px;overflow:hidden;font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#dbdee1;max-width:380px;margin:0 auto;text-align:left;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.pbanner{height:96px;background:linear-gradient(135deg,#3d0a10,#8f1220);background-size:cover;background-position:center}
+.pbody{padding:0 16px 16px}
+.pava-wrap{position:relative;width:84px;margin-top:-42px}
+.pava{width:84px;height:84px;border-radius:50%;border:6px solid #232428;background:#5865f2;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:2rem;color:#fff;overflow:hidden}
+.pava img{width:100%;height:100%;object-fit:cover}
+.pdot{position:absolute;right:2px;bottom:4px;width:22px;height:22px;border-radius:50%;border:4px solid #232428;background:#f23f43}
+.pname{color:#f2f3f5;font-weight:700;font-size:1.25rem;margin-top:8px;word-wrap:break-word}
+.pact{color:#b5bac1;font-size:.88rem;margin-top:2px;min-height:1.1em}
+.pbio{white-space:pre-wrap;font-size:.9rem;margin-top:10px;line-height:1.4;word-wrap:break-word}
+.off-note{color:#ffb3ba;font-size:.85rem;margin-top:8px;display:none}
 """
 
 STATUS_OPTIONS = [
@@ -237,43 +273,68 @@ def dashboard_page(cfg, msg="", erro=""):
     mutes = m.get("mute_minutos", [2, 3, 4, 5])
     mutes_txt = ", ".join(str(x) for x in mutes)
 
+    foto_src = f"data:{esc(p.get('foto_mime') or 'image/png')};base64,{p['foto_base64']}" if p.get("foto_base64") else ""
+    banner_src = f"data:{esc(p.get('banner_mime') or 'image/png')};base64,{p['banner_base64']}" if p.get("banner_base64") else ""
+    toast = '<div class="toast" id="toast">✓ Salvo! Ela pega em até 30 segundos 🖤</div>' if msg else ""
     body = f"""
     <div class="eyes">● ●</div>
     <h1>CLAIR</h1>
     <div class="sub">configuração dela, do seu jeito</div>
-    {notice}
-    <form method="post" action="/salvar" enctype="multipart/form-data">
+    {notice}{toast}
+    <form method="post" action="/salvar" enctype="multipart/form-data" id="form">
+      <nav class="tabs" id="tabs">
+        <button type="button" data-aba="perfil" class="ativa">👤 Perfil</button>
+        <button type="button" data-aba="funcoes">⚙️ Funções</button>
+        <button type="button" data-aba="bemvindos">👋 Bem-vindos</button>
+        <button type="button" data-aba="autorizados">💬 Quem pode falar</button>
+        <button type="button" data-aba="moderacao">🛡️ Moderação</button>
+      </nav>
 
-      <section class="card"><h2>Perfil</h2>
+      <section class="card visivel" id="aba-perfil"><h2>Perfil</h2>
+        <div class="prev-label">Prévia — como fica no Discord</div>
+        <div class="pcard">
+          <div class="pbanner" id="pv-banner"></div>
+          <div class="pbody">
+            <div class="pava-wrap"><div class="pava" id="pv-foto">🖤</div><div class="pdot" id="pv-dot"></div></div>
+            <div class="pname" id="pv-nome"></div>
+            <div class="pact" id="pv-atividade"></div>
+            <div class="pbio" id="pv-bio"></div>
+          </div>
+        </div>
         <label>Nome dela</label>
-        <input type="text" name="nome" maxlength="32" value="{esc(p.get('nome',''))}">
+        <input type="text" name="nome" id="f-nome" maxlength="32" value="{esc(p.get('nome',''))}">
+        <div class="hint">O nome que aparece no Discord. O Discord limita trocas de nome seguidas.</div>
         <label>Foto de perfil</label>
-        <input type="file" name="foto" accept="image/*">
-        {foto_prev}
-        <div class="hint">Até 2 MB. Deixe vazio para manter a foto atual.</div>
+        <input type="file" name="foto" id="f-foto" accept="image/*">
+        <div class="hint">Até 2 MB. Deixe vazio para manter a foto atual. A prévia mostra na hora.</div>
         <label>Banner</label>
-        <input type="file" name="banner" accept="image/*">
-        {banner_prev}
+        <input type="file" name="banner" id="f-banner" accept="image/*">
         <div class="hint">Até 2 MB. Deixe vazio para manter o banner atual.</div>
         <label>Bio</label>
-        <textarea name="bio" maxlength="190">{esc(p.get('bio',''))}</textarea>
+        <textarea name="bio" id="f-bio" maxlength="190">{esc(p.get('bio',''))}</textarea>
+        <div class="hint">Texto que aparece no perfil dela.</div>
         <label>Status</label>
-        <select name="status">{status_opts}</select>
+        <select name="status" id="f-status">{status_opts}</select>
+        <div class="hint">A bolinha colorida do lado da foto.</div>
         <label>Texto de atividade</label>
-        <input type="text" name="atividade" maxlength="128" value="{esc(p.get('atividade',''))}">
+        <input type="text" name="atividade" id="f-atividade" maxlength="128" value="{esc(p.get('atividade',''))}">
+        <div class="hint">Frasezinha embaixo do nome dela.</div>
       </section>
 
-      <section class="card"><h2>Funções</h2>{funcoes_html}</section>
+      <section class="card" id="aba-funcoes"><h2>Funções</h2>
+        <div class="hint" style="margin-bottom:8px">Liga e desliga o que ela faz. Verde/vermelho aceso = ligado.</div>
+        {funcoes_html}</section>
 
-      <section class="card"><h2>Quem pode falar com ela</h2>
+      <section class="card" id="aba-autorizados"><h2>Quem pode falar com ela</h2>
         <label>Uma pessoa por linha: ID do Discord e, se quiser, o nome</label>
         <textarea name="autorizados" placeholder="123456789012345678 Maria">{esc(autorizados_txt)}</textarea>
-        <div class="hint">Você, Gabriel, sempre pode. Aqui vão só as outras pessoas.</div>
+        <div class="hint">Você, Gabriel, sempre pode. Aqui vão só as outras pessoas. O ID você pega tocando no perfil da pessoa com o Modo Desenvolvedor ligado.</div>
       </section>
 
-      <section class="card"><h2>Moderação</h2>
+      <section class="card" id="aba-moderacao"><h2>Moderação</h2>
         <label>Palavras bloqueadas (uma por linha)</label>
         <textarea name="palavras">{esc(palavras_txt)}</textarea>
+        <div class="hint">Se alguém escrever uma dessas, ela age na hora. Você nunca é castigado.</div>
         <div class="row"><span>Apagar a mensagem<small>Some na hora do canal</small></span>
           <label class="switch"><input type="checkbox" name="mod_apagar"{" checked" if m.get('apagar_mensagem') else ""}>
           <span class="slider"></span></label></div>
@@ -282,41 +343,127 @@ def dashboard_page(cfg, msg="", erro=""):
           <span class="slider"></span></label></div>
         <label>Castigo de silêncio, em minutos (1ª, 2ª, 3ª, 4ª vez)</label>
         <input type="text" name="mutes" value="{esc(mutes_txt)}">
+        <div class="hint">Exemplo: 2, 3, 4, 5 — cada vez que a pessoa repete, o silêncio aumenta.</div>
         <label>Banir na vez número</label>
         <input type="text" name="banir_na_vez" inputmode="numeric" value="{esc(m.get('banir_na_vez',5))}">
+        <div class="hint">Na vez que você escolher, ela bane a pessoa de vez.</div>
       </section>
 
-      <section class="card"><h2>Bem-vindos</h2>
+      <section class="card" id="aba-bemvindos"><h2>Bem-vindos</h2>
         <div class="row"><span>Boas-vindas ligadas<small>Quando alguém novo entrar no servidor</small></span>
-          <label class="switch"><input type="checkbox" name="bv_ligado"{" checked" if bv.get('ligado') else ""}>
+          <label class="switch"><input type="checkbox" name="bv_ligado" id="f-bv-ligado"{" checked" if bv.get('ligado') else ""}>
           <span class="slider"></span></label></div>
+        <div class="off-note" id="bv-off">⚠️ Está desligado — liga a chave acima pra valer.</div>
         <label>Canal de boas-vindas (ID ou nome do canal)</label>
-        <input type="text" name="bv_canal" value="{esc(bv.get('canal',''))}" placeholder="ex.: bem-vindos">
+        <input type="text" name="bv_canal" id="f-bv-canal" value="{esc(bv.get('canal',''))}" placeholder="ex.: bem-vindos">
+        <div class="hint">Onde a mensagem de boas-vindas vai aparecer.</div>
         <label>Título do embed</label>
-        <input type="text" name="bv_titulo" maxlength="256" value="{esc(bv.get('titulo',''))}">
+        <input type="text" name="bv_titulo" id="f-bv-titulo" maxlength="256" value="{esc(bv.get('titulo',''))}">
         <label>Mensagem do embed</label>
-        <textarea name="bv_mensagem" maxlength="2000">{esc(bv.get('mensagem',''))}</textarea>
+        <textarea name="bv_mensagem" id="f-bv-mensagem" maxlength="2000">{esc(bv.get('mensagem',''))}</textarea>
         <div class="hint">Variáveis: {{membro}} marca a pessoa, {{servidor}} nome do servidor, {{quantidade}} total de membros.</div>
         <label>Cor do embed</label>
-        <input type="color" name="bv_cor" value="{esc(bv.get('cor','#e11d2e'))}" style="height:48px;padding:4px">
+        <input type="color" name="bv_cor" id="f-bv-cor" value="{esc(bv.get('cor','#e11d2e'))}" style="height:48px;padding:4px">
+        <div class="hint">A barrinha colorida do lado da mensagem.</div>
         <label>Texto do rodapé</label>
-        <input type="text" name="bv_rodape" maxlength="256" value="{esc(bv.get('rodape',''))}">
+        <input type="text" name="bv_rodape" id="f-bv-rodape" maxlength="256" value="{esc(bv.get('rodape',''))}">
         <div class="row"><span>Mostrar foto do membro<small>Foto de perfil dele dentro do embed</small></span>
-          <label class="switch"><input type="checkbox" name="bv_foto"{" checked" if bv.get('mostrar_foto') else ""}>
+          <label class="switch"><input type="checkbox" name="bv_foto" id="f-bv-foto"{" checked" if bv.get('mostrar_foto') else ""}>
           <span class="slider"></span></label></div>
-        <div class="row"><span>Mensagem no privado<small>Ela manda boas-vindas no privado do membro novo</small></span>
-          <label class="switch"><input type="checkbox" name="bv_dm_ligado"{" checked" if bv.get('dm_ligado') else ""}>
+        <div class="prev-label">Prévia — como fica no Discord</div>
+        <div class="discord">
+          <div class="chan" id="pv-canal"># bem-vindos</div>
+          <div class="dmsg">
+            <div class="davatar" id="pv-davatar">🖤</div>
+            <div style="min-width:0;flex:1">
+              <span class="dname" id="pv-dnome">Clair</span><span class="appbadge">APP</span><span class="dtime">hoje às 12:00</span>
+              <div class="embed" id="pv-embed">
+                <div class="etxt">
+                  <div class="etitle" id="pv-etitulo"></div>
+                  <div class="edesc" id="pv-emensagem"></div>
+                  <div class="efoot" id="pv-erodape"></div>
+                </div>
+                <div class="ethumb" id="pv-ethumb">👤</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="row" style="margin-top:14px"><span>Mensagem no privado<small>Ela manda boas-vindas no privado do membro novo</small></span>
+          <label class="switch"><input type="checkbox" name="bv_dm_ligado" id="f-bv-dm"{" checked" if bv.get('dm_ligado') else ""}>
           <span class="slider"></span></label></div>
         <label>Texto da mensagem no privado</label>
-        <textarea name="bv_dm_mensagem" maxlength="2000">{esc(bv.get('dm_mensagem',''))}</textarea>
+        <textarea name="bv_dm_mensagem" id="f-bv-dm-msg" maxlength="2000">{esc(bv.get('dm_mensagem',''))}</textarea>
         <div class="hint">Valem as mesmas variáveis: {{membro}}, {{servidor}}, {{quantidade}}.</div>
+        <div id="pv-dm-wrap">
+          <div class="prev-label">Prévia do privado</div>
+          <div class="dmp">
+            <div class="dmsg">
+              <div class="davatar" id="pv-dm-avatar">🖤</div>
+              <div style="min-width:0;flex:1">
+                <span class="dname" id="pv-dm-nome">Clair</span><span class="appbadge">APP</span><span class="dtime">hoje às 12:00</span>
+                <div class="edesc" id="pv-dm-texto" style="white-space:pre-wrap;margin-top:2px"></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <button class="btn" type="submit">Salvar</button>
-      <div class="hint" style="text-align:center;margin-top:12px">
-        Depois de salvar, ela pega as mudanças sozinha em poucos minutos.
+      <div class="hint" style="text-align:center;margin-top:16px">
+        Depois de salvar, ela pega as mudanças sozinha em até 30 segundos.
         <br><a href="/sair">Sair</a></div>
-    </form>"""
+      <div class="savebar"><button class="btn" type="submit" id="btn-salvar">💾 Salvar</button></div>
+    </form>
+    <script>
+    var FOTO_ATUAL = "{foto_src}", BANNER_ATUAL = "{banner_src}";
+    function $(id){{return document.getElementById(id)}}
+    function vars(t){{return (t||"").split("{{membro}}").join('<span class="mention">@NovoMembro</span>')
+      .split("{{servidor}}").join("My World Maiden").split("{{quantidade}}").join("42")}}
+    function escHtml(t){{var d=document.createElement("div");d.textContent=t||"";return d.innerHTML}}
+    function setAvatar(el,src){{el.innerHTML = src ? '<img src="'+src+'" alt="">' : "🖤"}}
+    var fotoSrc=FOTO_ATUAL, bannerSrc=BANNER_ATUAL;
+    var CORES={{online:"#23a55a",idle:"#f0b232",dnd:"#f23f43",invisible:"#80848e"}};
+    function atualizar(){{
+      var nome=$("f-nome").value||"Clair";
+      $("pv-nome").textContent=nome; $("pv-dnome").textContent=nome; $("pv-dm-nome").textContent=nome;
+      $("pv-atividade").textContent=$("f-atividade").value;
+      $("pv-bio").textContent=$("f-bio").value;
+      $("pv-dot").style.background=CORES[$("f-status").value]||CORES.dnd;
+      setAvatar($("pv-foto"),fotoSrc); setAvatar($("pv-davatar"),fotoSrc); setAvatar($("pv-dm-avatar"),fotoSrc);
+      $("pv-banner").style.backgroundImage=bannerSrc?("url("+bannerSrc+")"):"";
+      $("pv-canal").textContent="# "+($("f-bv-canal").value||"bem-vindos");
+      $("pv-embed").style.borderLeftColor=$("f-bv-cor").value;
+      $("pv-etitulo").innerHTML=vars(escHtml($("f-bv-titulo").value));
+      $("pv-emensagem").innerHTML=vars(escHtml($("f-bv-mensagem").value));
+      $("pv-erodape").textContent=vars($("f-bv-rodape").value.replace(/<[^>]*>/g,""))+" • hoje às 12:00";
+      $("pv-ethumb").style.display=$("f-bv-foto").checked?"flex":"none";
+      $("pv-dm-wrap").style.display=$("f-bv-dm").checked?"block":"none";
+      $("pv-dm-texto").innerHTML=vars(escHtml($("f-bv-dm-msg").value));
+      $("bv-off").style.display=$("f-bv-ligado").checked?"none":"block";
+    }}
+    document.querySelectorAll("input,textarea,select").forEach(function(el){{
+      el.addEventListener("input",atualizar); el.addEventListener("change",atualizar);
+    }});
+    function lerArquivo(input,cb){{input.addEventListener("change",function(){{
+      var f=input.files&&input.files[0]; if(!f) return;
+      var r=new FileReader(); r.onload=function(){{cb(r.result);atualizar()}}; r.readAsDataURL(f);
+    }})}}
+    lerArquivo($("f-foto"),function(v){{fotoSrc=v}});
+    lerArquivo($("f-banner"),function(v){{bannerSrc=v}});
+    document.querySelectorAll("#tabs button").forEach(function(b){{
+      b.addEventListener("click",function(){{
+        document.querySelectorAll("#tabs button").forEach(function(x){{x.classList.remove("ativa")}});
+        b.classList.add("ativa");
+        document.querySelectorAll("section.card").forEach(function(x){{x.classList.remove("visivel")}});
+        $("aba-"+b.dataset.aba).classList.add("visivel");
+        window.scrollTo({{top:0,behavior:"smooth"}});
+      }});
+    }});
+    $("form").addEventListener("submit",function(){{
+      var btn=$("btn-salvar"); btn.textContent="Salvando…"; btn.disabled=true;
+    }});
+    var toast=$("toast"); if(toast) setTimeout(function(){{toast.style.display="none"}},5000);
+    atualizar();
+    </script>"""
     return page("Clair — configuração", body)
 
 
