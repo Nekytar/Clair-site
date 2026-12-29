@@ -8,6 +8,7 @@ Variáveis de ambiente:
   SECRET_KEY     chave para assinar o cookie de sessão (opcional)
 """
 import base64
+import gzip
 import hashlib
 import hmac
 import html
@@ -27,7 +28,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-config-guardada-v6"
+VERSAO_SITE = "2026-12-29-salvar-leve-v7"
 
 DEFAULT_CONFIG = {
     "perfil": {
@@ -317,12 +318,6 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         f'<option value="{v}"{" selected" if p.get("status") == v else ""}>{label}</option>'
         for v, label in STATUS_OPTIONS
     )
-    foto_prev = ""
-    if p.get("foto_base64"):
-        foto_prev = f'<img class="preview" src="data:{esc(p.get("foto_mime") or "image/png")};base64,{p["foto_base64"]}" alt="foto atual">'
-    banner_prev = ""
-    if p.get("banner_base64"):
-        banner_prev = f'<img class="preview banner" src="data:{esc(p.get("banner_mime") or "image/png")};base64,{p["banner_base64"]}" alt="banner atual">'
 
     funcoes_html = "".join(
         f"""<div class="row"><span>{label}<small>{desc}</small></span>
@@ -339,9 +334,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     mutes = m.get("mute_minutos", [2, 3, 4, 5])
     mutes_txt = ", ".join(str(x) for x in mutes)
 
-    foto_src = f"data:{esc(p.get('foto_mime') or 'image/png')};base64,{p['foto_base64']}" if p.get("foto_base64") else ""
-    banner_src = f"data:{esc(p.get('banner_mime') or 'image/png')};base64,{p['banner_base64']}" if p.get("banner_base64") else ""
-    cartao_src = f"data:{esc(bv.get('cartao_fundo_mime') or 'image/png')};base64,{bv['cartao_fundo_base64']}" if bv.get("cartao_fundo_base64") else ""
+    _v = esc(cfg.get("atualizado_em") or "0")
+    foto_src = f"/img/foto?v={_v}" if p.get("foto_base64") else ""
+    banner_src = f"/img/banner?v={_v}" if p.get("banner_base64") else ""
+    cartao_src = f"/img/cartao?v={_v}" if bv.get("cartao_fundo_base64") else ""
     bv_estilo = bv.get("estilo") if bv.get("estilo") in ("embed", "imagem", "ambos") else "embed"
     bv_cor_texto = bv.get("cartao_cor_texto") or "#ffffff"
     if not (isinstance(bv_cor_texto, str) and len(bv_cor_texto) == 7 and bv_cor_texto.startswith("#")):
@@ -630,9 +626,45 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     document.querySelectorAll("input,textarea,select").forEach(function(el){{
       el.addEventListener("input",atualizar); el.addEventListener("change",atualizar);
     }});
+    // Foto de celular tem varios MB: reduz antes de enviar, senao cada
+    // salvamento reenvia a foto inteira e estoura no upload do celular.
+    function comprimir(input,f,cb){{
+      if(!f || !/^image\\//.test(f.type) || f.size<=400000 || !window.URL || !document.createElement("canvas").toBlob){{
+        var r0=new FileReader(); r0.onload=function(){{cb(r0.result);atualizar()}}; r0.readAsDataURL(f); return;
+      }}
+      var url=URL.createObjectURL(f), img=new Image();
+      img.onload=function(){{
+        try{{
+          var max=1200, esc=Math.min(1,max/Math.max(img.width,img.height));
+          var c=document.createElement("canvas");
+          c.width=Math.max(1,Math.round(img.width*esc)); c.height=Math.max(1,Math.round(img.height*esc));
+          c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+          c.toBlob(function(blob){{
+            URL.revokeObjectURL(url);
+            if(blob && blob.size<f.size){{
+              try{{
+                var dt=new DataTransfer();
+                dt.items.add(new File([blob],(f.name||"imagem").replace(/\\.[^.]*$/,"")+".jpg",{{type:"image/jpeg"}}));
+                input.files=dt.files;
+              }}catch(e){{}}
+              cb(c.toDataURL("image/jpeg",0.85));
+            }}else{{
+              var r=new FileReader(); r.onload=function(){{cb(r.result);atualizar()}}; r.readAsDataURL(f); return;
+            }}
+            atualizar();
+          }},"image/jpeg",0.85);
+        }}catch(e){{
+          var r=new FileReader(); r.onload=function(){{cb(r.result);atualizar()}}; r.readAsDataURL(f);
+        }}
+      }};
+      img.onerror=function(){{
+        var r=new FileReader(); r.onload=function(){{cb(r.result);atualizar()}}; r.readAsDataURL(f);
+      }};
+      img.src=url;
+    }}
     function lerArquivo(input,cb){{input.addEventListener("change",function(){{
       var f=input.files&&input.files[0]; if(!f) return;
-      var r=new FileReader(); r.onload=function(){{cb(r.result);atualizar()}}; r.readAsDataURL(f);
+      comprimir(input,f,cb);
     }})}}
     lerArquivo($("f-foto"),function(v){{fotoSrc=v}});
     lerArquivo($("f-banner"),function(v){{bannerSrc=v}});
@@ -683,6 +715,15 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       // Daqui pra frente NUNCA recarrega a página: ele fica na mesma aba,
       // na mesma posição, e só aparece a confirmação.
       e.preventDefault();
+      var grandes=[];
+      ["f-foto","f-banner","f-bv-cartao-fundo"].forEach(function(id){{
+        var inp=$(id), f=inp&&inp.files&&inp.files[0];
+        if(f && f.size>2*1024*1024) grandes.push(f.name+" ("+(f.size/1048576).toFixed(1)+" MB)");
+      }});
+      if(grandes.length){{
+        mostrarToast("Imagem grande demais: "+grandes.join(", ")+". Escolhe uma de ate 2 MB.", true);
+        return;
+      }}
       var btn = teste ? $("btn-teste") : $("btn-salvar");
       var outro = teste ? $("btn-salvar") : $("btn-teste");
       var textoOriginal = btn.textContent;
@@ -693,6 +734,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       btn.textContent = teste ? "Pedindo teste…" : "Salvando…";
       function tentar(vez){{
         var fd = new FormData($("form"));
+        ["foto","banner","bv_cartao_fundo"].forEach(function(nome){{
+          var f=fd.get(nome);
+          if(f && !f.size) fd.delete(nome);
+        }});
         fd.set("acao", teste ? "teste" : "");
         fd.set("aba_atual", $("f-aba").value);
         fd.set("pedido_id", pedidoId);
@@ -708,10 +753,15 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         return fetch("/salvar", opcoes)
           .then(function(r){{
             if(timer) clearTimeout(timer);
-            return r.json().then(function(d){{return {{ok:r.ok,d:d}}}});
+            return r.text().then(function(txt){{
+              var d=null; try{{d=JSON.parse(txt)}}catch(e){{}}
+              if(!d) throw {{respostaInvalida:true,status:r.status}};
+              return {{ok:r.ok,d:d}};
+            }});
           }})
           .catch(function(erro){{
             if(timer) clearTimeout(timer);
+            if(erro && erro.respostaInvalida) throw erro;
             // Falha de rede/timeout: tenta mais 1 vez sozinho.
             if(vez < 2){{
               btn.textContent = "Tentando de novo…";
@@ -724,6 +774,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       tentar(1)
         .then(function(res){{
           if(res.ok && res.d && res.d.ok){{
+            ["f-foto","f-banner","f-bv-cartao-fundo"].forEach(function(id){{
+              var inp=$(id); if(inp) inp.value="";
+            }});
             mostrarToast(res.d.mensagem || (teste ?
               "Teste pedido! Ela manda em poucos segundos 🖤" :
               "Salvo! Ela pega em poucos segundos 🖤"));
@@ -731,10 +784,16 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             mostrarToast((res.d && res.d.erro) || "Não consegui salvar. Tenta de novo.", true);
           }}
         }})
-        .catch(function(){{
-          mostrarToast("Não consegui falar com o site agora — pode ser a internet " +
-            "ou o site acordando. Espera uns segundos e aperta de novo; " +
-            "o que você escreveu continua aqui.", true);
+        .catch(function(erro){{
+          if(erro && erro.respostaInvalida){{
+            mostrarToast("O site respondeu estranho (erro "+erro.status+"), " +
+              "provavelmente ele estava acordando ou atualizando. " +
+              "Espera uns segundos e aperta de novo.", true);
+          }}else{{
+            mostrarToast("Não consegui falar com o site agora — pode ser a internet " +
+              "ou o site acordando. Espera uns segundos e aperta de novo; " +
+              "o que você escreveu continua aqui.", true);
+          }}
         }})
         .then(function(){{
           btn.disabled=false; outro.disabled=false;
@@ -797,16 +856,24 @@ def parse_multipart(body, content_type):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ClairSite/1.0"
+    protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):  # logs curtos
         print("%s - %s" % (self.address_string(), fmt % args), flush=True)
 
     # helpers
+    def _gzip_if_accepted(self, data):
+        if len(data) > 10240 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+            return gzip.compress(data, 6), True
+        return data, False
+
     def send_html(self, content, status=200, extra_headers=None):
-        data = content.encode("utf-8")
+        data, gz = self._gzip_if_accepted(content.encode("utf-8"))
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(data)))
         for k, v in (extra_headers or {}).items():
             self.send_header(k, v)
@@ -814,9 +881,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def send_json(self, obj, status=200):
-        data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        data, gz = self._gzip_if_accepted(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -824,6 +893,7 @@ class Handler(BaseHTTPRequestHandler):
     def redirect(self, to, extra_headers=None):
         self.send_response(303)
         self.send_header("Location", to)
+        self.send_header("Content-Length", "0")
         for k, v in (extra_headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -836,9 +906,24 @@ class Handler(BaseHTTPRequestHandler):
                 return valid_session(piece[len("clair_session="):])
         return False
 
+    def drain_body(self, limit=32 * 1024 * 1024):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        remaining = min(length, limit)
+        while remaining > 0:
+            chunk = self.rfile.read(min(65536, remaining))
+            if not chunk:
+                break
+            remaining -= len(chunk)
+        if length > limit:
+            self.close_connection = True
+
     def read_body(self):
         length = int(self.headers.get("Content-Length") or 0)
         if length > MAX_BODY_BYTES:
+            self.drain_body()
             return None
         return self.rfile.read(length) if length else b""
 
@@ -850,6 +935,39 @@ class Handler(BaseHTTPRequestHandler):
             if not CLAIR_TOKEN or not hmac.compare_digest(token, CLAIR_TOKEN):
                 return self.send_json({"erro": "token inválido"}, 401)
             return self.send_json(load_config())
+        if path.startswith("/img/"):
+            if not self.logged_in():
+                return self.send_json({"erro": "sessão vencida"}, 401)
+            cfg = load_config()
+            qual = path[len("/img/"):]
+            fontes = {
+                "foto": (cfg["perfil"].get("foto_base64"), cfg["perfil"].get("foto_mime")),
+                "banner": (cfg["perfil"].get("banner_base64"), cfg["perfil"].get("banner_mime")),
+                "cartao": ((cfg.get("bem_vindos") or {}).get("cartao_fundo_base64"),
+                           (cfg.get("bem_vindos") or {}).get("cartao_fundo_mime")),
+            }
+            b64, mime = fontes.get(qual, ("", ""))
+            if not b64:
+                return self.send_json({"erro": "sem imagem"}, 404)
+            try:
+                data = base64.b64decode(b64)
+            except Exception:
+                return self.send_json({"erro": "imagem inválida"}, 500)
+            etag = '"' + hashlib.sha256(data).hexdigest()[:24] + '"'
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", mime or "image/png")
+            self.send_header("Cache-Control", "private, max-age=86400")
+            self.send_header("ETag", etag)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if path == "/sair":
             return self.redirect("/", {"Set-Cookie": "clair_session=; Path=/; Max-Age=0; HttpOnly"})
         if path == "/":
@@ -909,6 +1027,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/salvar":
             via_fetch = self.headers.get("X-Clair-Fetch") == "1"
             if not self.logged_in():
+                self.drain_body()
                 if via_fetch:
                     return self.send_json({"ok": False, "erro": "Sessão vencida. Recarrega a página e entra de novo."}, 401)
                 return self.redirect("/")
