@@ -32,7 +32,13 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-busca-emoji-status-v21"
+VERSAO_SITE = "2026-12-29-sem-emojis-ui-v22"
+# Gabriel não gostou da aba Emojis nem dos controles de emoji do
+# status na aba Perfil e pediu tirar por enquanto ("depois bota
+# depois"). False esconde só a interface: backend, catálogo e o
+# editor da bio/atividade com :nome: continuam funcionando, e o
+# emoji_status já salvo é preservado. Pra voltar, trocar pra True.
+MOSTRAR_EMOJIS_UI = False
 BIO_MAX = 190  # limite da bio dela no site/Discord
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
@@ -1309,7 +1315,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     emojis_json = json.dumps(emojis_estado, ensure_ascii=False).replace("</", "<\\/")
     teste_cfg = bv.get("teste") or {}
     teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
-    if aba not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao", "emojis"):
+    abas_validas = ("perfil", "funcoes", "bemvindos", "autorizados",
+                    "moderacao") + (("emojis",) if MOSTRAR_EMOJIS_UI else ())
+    if aba not in abas_validas:
         aba = "bemvindos" if msg.startswith("Teste pedido") else "perfil"
     try:
         pos = max(0, min(100000, int(pos)))
@@ -1319,6 +1327,53 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         return ' class="ativa"' if aba == nome else ""
     def cls_sec(nome):
         return "card visivel" if aba == nome else "card"
+    # Interface de emojis escondida por enquanto (MOSTRAR_EMOJIS_UI):
+    # sem botão/aba/controles, mas o emoji_status salvo vai num campo
+    # oculto pra salvar a página não apagar o que já estava na config.
+    btn_emojis_html = (
+        f'<button type="button" data-aba="emojis"{cls_btn("emojis")}>'
+        '😈 Emojis</button>' if MOSTRAR_EMOJIS_UI else "")
+    if MOSTRAR_EMOJIS_UI:
+        emoji_status_html = f"""
+        <label>Emoji do status</label>
+        <input type="text" name="emoji_status" id="f-emoji-status" maxlength="100" autocomplete="off" value="{esc(p.get('emoji_status',''))}" placeholder="ex.: 😈, :pepe: ou toca num emoji abaixo">
+        <div class="emoji-sugestoes" id="sugestoes-f-emoji-status"></div>
+        <input type="text" id="emoji-status-busca" enterkeyhint="search" autocomplete="off" placeholder="🔎 Busca emoji pro status: cat, pepe, anime…">
+        <div class="hint" id="emoji-status-busca-status">Digita qualquer coisa: aparece emoji dos servidores dela e público do emoji.gg. Toca num resultado pra escolher.</div>
+        <div class="emoji-status-grade" id="emoji-status-grade"></div>
+        <div class="hint">Emoji comum, <b>:nome:</b> de emoji dela/público, busca aqui em cima ou toca na fileira. Público ela importa ao salvar. É o emoji que aparece do lado do texto de atividade — o Discord só mostra 1 emoji personalizado ali. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>"""
+        aba_emojis_html = f"""
+      <section class="{cls_sec('emojis')}" id="aba-emojis"><h2>Emojis e figurinhas</h2>
+        <div class="hint">Tudo que a Clair pode mandar: emojis e figurinhas dos servidores onde ela está, inclusive animados. Em cada emoji dá pra mandar no canal, usar no status dela ou colocar na bio, sem copiar código.</div>
+        <label>Canal pra onde ela manda (nome ou ID)</label>
+        <input type="text" name="emoji_canal" id="f-emoji-canal" value="{esc(emojis_canal)}" placeholder="ex.: comandos-bot">
+        <label>Buscar nos emojis dela</label>
+        <input type="text" id="emoji-busca" enterkeyhint="search" autocomplete="off" placeholder="digita e já aparece — ex.: cat, pepe">
+        <div class="hint">O resultado aparece enquanto você digita, sem apertar nada. Se não achar, tenta em inglês: cat, pepe, heart.</div>
+        <button class="btn teste" type="button" id="emoji-atualizar">🔄 Atualizar lista</button>
+        <div class="hint" id="emoji-status"></div>
+        <div class="prev-label">Emojis</div>
+        <div class="emoji-grid" id="emoji-grade"></div>
+        <div class="prev-label">Figurinhas</div>
+        <div class="emoji-grid fig-grid" id="figurinha-grade"></div>
+        <div class="prev-label">🌐 Emojis públicos (emoji.gg)</div>
+        <div class="hint">Emojis de fora, sem ela estar no servidor dono: ela importa o escolhido como emoji dela mesma e manda no canal, usa no status ou coloca na bio, inclusive animado.</div>
+        <label>Buscar emoji público</label>
+        <input type="text" id="emoji-publico-busca" enterkeyhint="search" autocomplete="off" placeholder="ex.: cat, pepe, anime, heart">
+        <button class="btn teste" type="button" id="emoji-publico-btn">🔎 Buscar</button>
+        <div class="hint">O resultado aparece enquanto você digita, ou toca em Buscar. Em inglês acha mais: cat, pepe, anime.</div>
+        <div class="hint" id="emoji-publico-status"></div>
+        <div class="emoji-grid" id="emoji-publico-grade"></div>
+        <label>Colar código de emoji</label>
+        <input type="text" id="emoji-codigo-manual" placeholder="ex.: &lt;a:nome:123456789012345678&gt;">
+        <button class="btn teste" type="button" id="emoji-codigo-btn">📨 Mandar esse código no canal</button>
+        <div class="hint">Viu um emoji em outro servidor? Cola o código dele aqui que ela manda pelo código mesmo.</div>
+      </section>"""
+    else:
+        emoji_status_html = (
+            '<input type="hidden" name="emoji_status" '
+            f'id="f-emoji-status" value="{esc(p.get("emoji_status", ""))}">')
+        aba_emojis_html = ""
     body = f"""
     <div class="eyes">● ●</div>
     <h1>CLAIR</h1>
@@ -1334,7 +1389,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <button type="button" data-aba="bemvindos"{cls_btn("bemvindos")}>👋 Bem-vindos</button>
         <button type="button" data-aba="autorizados"{cls_btn("autorizados")}>💬 Quem pode falar</button>
         <button type="button" data-aba="moderacao"{cls_btn("moderacao")}>🛡️ Moderação</button>
-        <button type="button" data-aba="emojis"{cls_btn("emojis")}>😈 Emojis</button>
+        {btn_emojis_html}
       </nav>
 
       <section class="{cls_sec('perfil')}" id="aba-perfil"><h2>Perfil</h2>
@@ -1391,13 +1446,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           <input type="text" name="stream_texto" id="f-stream-texto" maxlength="128" value="{esc(p.get('stream_texto',''))}" placeholder="ex.: ao vivo com a Clair 🖤">
           <div class="hint">Aparece como o título da live embaixo do nome dela.</div>
         </div>
-        <label>Emoji do status</label>
-        <input type="text" name="emoji_status" id="f-emoji-status" maxlength="100" autocomplete="off" value="{esc(p.get('emoji_status',''))}" placeholder="ex.: 😈, :pepe: ou toca num emoji abaixo">
-        <div class="emoji-sugestoes" id="sugestoes-f-emoji-status"></div>
-        <input type="text" id="emoji-status-busca" enterkeyhint="search" autocomplete="off" placeholder="🔎 Busca emoji pro status: cat, pepe, anime…">
-        <div class="hint" id="emoji-status-busca-status">Digita qualquer coisa: aparece emoji dos servidores dela e público do emoji.gg. Toca num resultado pra escolher.</div>
-        <div class="emoji-status-grade" id="emoji-status-grade"></div>
-        <div class="hint">Emoji comum, <b>:nome:</b> de emoji dela/público, busca aqui em cima ou toca na fileira. Público ela importa ao salvar. É o emoji que aparece do lado do texto de atividade — o Discord só mostra 1 emoji personalizado ali. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>
+        {emoji_status_html}
         <label>Texto de atividade / status</label>
         {editor_barra("f-atividade", atividade=True)}
         <div class="editor-visual" id="editor-f-atividade" contenteditable="true" role="textbox" aria-multiline="false" aria-label="Texto de atividade" data-campo="f-atividade" data-placeholder="ex.: :pepe: filha de sxsmi">{esc(p.get('atividade',''))}</div>
@@ -1583,32 +1632,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       </section>
 
 
-      <section class="{cls_sec('emojis')}" id="aba-emojis"><h2>Emojis e figurinhas</h2>
-        <div class="hint">Tudo que a Clair pode mandar: emojis e figurinhas dos servidores onde ela está, inclusive animados. Em cada emoji dá pra mandar no canal, usar no status dela ou colocar na bio, sem copiar código.</div>
-        <label>Canal pra onde ela manda (nome ou ID)</label>
-        <input type="text" name="emoji_canal" id="f-emoji-canal" value="{esc(emojis_canal)}" placeholder="ex.: comandos-bot">
-        <label>Buscar nos emojis dela</label>
-        <input type="text" id="emoji-busca" enterkeyhint="search" autocomplete="off" placeholder="digita e já aparece — ex.: cat, pepe">
-        <div class="hint">O resultado aparece enquanto você digita, sem apertar nada. Se não achar, tenta em inglês: cat, pepe, heart.</div>
-        <button class="btn teste" type="button" id="emoji-atualizar">🔄 Atualizar lista</button>
-        <div class="hint" id="emoji-status"></div>
-        <div class="prev-label">Emojis</div>
-        <div class="emoji-grid" id="emoji-grade"></div>
-        <div class="prev-label">Figurinhas</div>
-        <div class="emoji-grid fig-grid" id="figurinha-grade"></div>
-        <div class="prev-label">🌐 Emojis públicos (emoji.gg)</div>
-        <div class="hint">Emojis de fora, sem ela estar no servidor dono: ela importa o escolhido como emoji dela mesma e manda no canal, usa no status ou coloca na bio, inclusive animado.</div>
-        <label>Buscar emoji público</label>
-        <input type="text" id="emoji-publico-busca" enterkeyhint="search" autocomplete="off" placeholder="ex.: cat, pepe, anime, heart">
-        <button class="btn teste" type="button" id="emoji-publico-btn">🔎 Buscar</button>
-        <div class="hint">O resultado aparece enquanto você digita, ou toca em Buscar. Em inglês acha mais: cat, pepe, anime.</div>
-        <div class="hint" id="emoji-publico-status"></div>
-        <div class="emoji-grid" id="emoji-publico-grade"></div>
-        <label>Colar código de emoji</label>
-        <input type="text" id="emoji-codigo-manual" placeholder="ex.: &lt;a:nome:123456789012345678&gt;">
-        <button class="btn teste" type="button" id="emoji-codigo-btn">📨 Mandar esse código no canal</button>
-        <div class="hint">Viu um emoji em outro servidor? Cola o código dele aqui que ela manda pelo código mesmo.</div>
-      </section>
+      {aba_emojis_html}
 
       <div class="hint" style="text-align:center;margin-top:16px">
         Depois de salvar, ela pega as mudanças sozinha em poucos segundos.
@@ -2180,7 +2204,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           statusBuscaTimer=setTimeout(buscarStatusPublicos,500);
       }});
     }}
-    $("emoji-status-grade").addEventListener("click",function(e){{
+    if($("emoji-status-grade")) $("emoji-status-grade").addEventListener("click",function(e){{
       var b=e.target.closest("button[data-valor-status]"); if(!b) return;
       var campo=$("f-emoji-status");
       campo.value=(campo.value.trim()===b.dataset.valorStatus)
@@ -2193,6 +2217,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     }}
     function renderEmojis(){{
       renderStatusEmojis();
+      if(!$("aba-emojis")) return; // aba escondida por enquanto
       var buscaBruta=($("emoji-busca").value||"").trim();
       var busca=semAcento(buscaBruta);
       var emojis=(EMOJIS_ESTADO.emojis||[]).filter(function(x){{
@@ -2224,8 +2249,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         .then(function(d){{EMOJIS_ESTADO=d;renderEmojis();if(typeof converterEmojisPendentes==="function")converterEmojisPendentes();atualizar()}})
         .catch(function(){{}});
     }}
-    $("emoji-busca").addEventListener("input",renderEmojis);
-    $("emoji-atualizar").addEventListener("click",function(){{
+    if($("emoji-busca")) $("emoji-busca").addEventListener("input",renderEmojis);
+    if($("emoji-atualizar")) $("emoji-atualizar").addEventListener("click",function(){{
       atualizarEmojis().then(function(){{mostrarToast("Lista atualizada 🖤")}});
     }});
     document.querySelectorAll("#tabs button").forEach(function(b){{
@@ -2281,8 +2306,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           st.textContent=erro.message||"Não consegui buscar agora. Tenta de novo daqui a pouco.";
         }});
     }}
-    $("emoji-publico-btn").addEventListener("click",buscarPublicos);
-    $("emoji-publico-busca").addEventListener("input",function(){{
+    if($("emoji-publico-btn")) $("emoji-publico-btn").addEventListener("click",buscarPublicos);
+    if($("emoji-publico-busca")) $("emoji-publico-busca").addEventListener("input",function(){{
       if(buscaPublicaTimer) clearTimeout(buscaPublicaTimer);
       var termo=($("emoji-publico-busca").value||"").trim();
       if(!termo){{
@@ -2297,7 +2322,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       }}
       buscaPublicaTimer=setTimeout(buscarPublicos,700);
     }});
-    $("emoji-codigo-btn").addEventListener("click",function(){{
+    if($("emoji-codigo-btn")) $("emoji-codigo-btn").addEventListener("click",function(){{
       var bruto=($("emoji-codigo-manual").value||"").trim();
       var m=bruto.match(/<a?:[A-Za-z0-9_]{{2,32}}:\d{{5,25}}>/);
       if(!m){{mostrarToast("Código inválido. Cola um código tipo <a:nome:123456789012345678>.",true);return;}}
@@ -2340,7 +2365,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         .catch(function(erro){{mostrarToast(erro.message||"Não consegui falar com o site.",true)}})
         .then(function(){{b.disabled=false;b.textContent=rotulo}});
     }}
-    document.getElementById("aba-emojis").addEventListener("click",function(e){{
+    if($("aba-emojis")) $("aba-emojis").addEventListener("click",function(e){{
       var b=e.target.closest("button[data-acao-emoji]"); if(!b) return;
       if(b.dataset.acaoEmoji==="copiar"){{copiarTexto(b.dataset.codigo); return;}}
       enviarPedidoEmoji(b,{{acao:b.dataset.acaoEmoji==="enviar"?"canal":b.dataset.acaoEmoji,
@@ -3089,7 +3114,7 @@ class Handler(BaseHTTPRequestHandler):
             }
             save_config(cfg)
             aba_volta = fields.get("aba_atual", "perfil")
-            if aba_volta not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao", "emojis"):
+            if aba_volta not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao") + (("emojis",) if MOSTRAR_EMOJIS_UI else ()):
                 aba_volta = "bemvindos" if pedir_teste else "perfil"
             try:
                 pos_volta = max(0, min(100000, int(fields.get("posicao") or 0)))
