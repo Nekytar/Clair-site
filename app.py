@@ -27,7 +27,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-previa-compacta-v5"
+VERSAO_SITE = "2026-12-29-config-guardada-v6"
 
 DEFAULT_CONFIG = {
     "perfil": {
@@ -97,10 +97,11 @@ def load_config():
     return cfg
 
 
-def save_config(cfg):
+def save_config(cfg, preservar_data=False):
     import datetime
 
-    cfg["atualizado_em"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    if not preservar_data or not cfg.get("atualizado_em"):
+        cfg["atualizado_em"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     with _lock:
         tmp = CONFIG_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -868,6 +869,33 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/config/restore":
+            # A Clair guarda uma cópia da config fora do Render (o disco daqui
+            # apaga em deploy/restart) e devolve quando o site resetar.
+            token = self.headers.get("X-Clair-Token", "")
+            if not CLAIR_TOKEN or not hmac.compare_digest(token, CLAIR_TOKEN):
+                return self.send_json({"erro": "token inválido"}, 401)
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 16 * 1024 * 1024:
+                return self.send_json({"erro": "grande demais"}, 413)
+            body = self.rfile.read(length) if length else b""
+            try:
+                nova = json.loads(body.decode("utf-8"))
+            except Exception:
+                return self.send_json({"erro": "json inválido"}, 400)
+            if not isinstance(nova, dict) or not nova.get("atualizado_em"):
+                return self.send_json({"erro": "config inválida"}, 400)
+            atual = load_config()
+            if (atual.get("atualizado_em") or "") >= nova["atualizado_em"]:
+                return self.send_json({"ok": True, "restaurado": False})
+            cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+            for section, values in nova.items():
+                if isinstance(values, dict) and isinstance(cfg.get(section), dict):
+                    cfg[section].update(values)
+                else:
+                    cfg[section] = values
+            save_config(cfg, preservar_data=True)
+            return self.send_json({"ok": True, "restaurado": True})
         if path == "/login":
             body = self.read_body()
             if body is None:
@@ -993,7 +1021,12 @@ class Handler(BaseHTTPRequestHandler):
                     "pedido_id": pedido_id,
                 }
             else:
-                teste = teste_anterior
+                # Salvar normal também guarda o canal de teste digitado,
+                # sem pedir teste novo (id continua o mesmo).
+                teste = dict(teste_anterior)
+                canal_teste = fields.get("bv_teste_canal", "").strip()[:100]
+                if canal_teste:
+                    teste["canal"] = canal_teste
             cfg["bem_vindos"] = {
                 "ligado": "bv_ligado" in fields,
                 "canal": fields.get("bv_canal", "").strip()[:100],
