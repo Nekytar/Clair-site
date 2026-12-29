@@ -32,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-galeria-previa-cartao-v19"
+VERSAO_SITE = "2026-12-29-emoji-inteiro-editor-v20"
 BIO_MAX = 190  # limite da bio dela no site/Discord
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
@@ -472,6 +472,14 @@ border-radius:9px;padding:8px 10px;font-family:inherit;font-size:.92rem;cursor:p
 border:1px solid #7d1a28;border-radius:999px;padding:6px 11px 6px 7px;font-family:inherit;font-size:.82rem;cursor:pointer}
 .emoji-sugestoes img{width:26px;height:26px;object-fit:contain}
 .pbio img.emoji-bio,.pact img.emoji-bio{width:1.2em;height:1.2em;vertical-align:-0.22em;object-fit:contain}
+.editor-visual{width:100%;background:#141013;border:1px solid #402a30;color:#f2eaea;border-radius:9px;
+padding:11px 12px;font-size:1rem;font-family:inherit;line-height:1.45;white-space:pre-wrap;word-wrap:break-word;
+overflow-wrap:anywhere;outline:none;cursor:text}
+.editor-visual:focus{border-color:#e11d2e;box-shadow:0 0 0 2px rgba(225,29,46,.35)}
+#editor-f-bio{min-height:96px}
+#editor-f-atividade{min-height:48px}
+.editor-visual:empty:before{content:attr(data-placeholder);color:#7d6a6d;pointer-events:none}
+.editor-visual img.emoji-editor{width:1.45em;height:1.45em;vertical-align:-0.32em;object-fit:contain;margin:0 1px}
 .pbio h1,.pbio h2,.pbio h3{margin:.25em 0;color:#f2f3f5}
 .pbio h1{font-size:1.35em}.pbio h2{font-size:1.18em}.pbio h3{font-size:1.05em}
 .pbio blockquote{margin:.3em 0;padding-left:10px;border-left:3px solid #4e5058;color:#dbdee1}
@@ -587,7 +595,10 @@ EDITOR_JS = r"""
           if(escolhido) PUBLICOS_POR_NOME[n] = escolhido;
         })
         .catch(function(){})
-        .then(function(){delete PUBLICOS_BUSCANDO[n]; atualizar();});
+        .then(function(){delete PUBLICOS_BUSCANDO[n];
+          if(typeof converterEmojisPendentes==="function")
+            converterEmojisPendentes();
+          atualizar();});
     }
     function garantirPublicos(texto){
       var re = /:([A-Za-z0-9_]{2,32}):/g, m;
@@ -743,7 +754,243 @@ EDITOR_JS = r"""
       return String(texto||"").normalize("NFD").split("")
         .map(function(c){return mapa[c] || c}).join("");
     }
+    // ----- Editor visual: emoji inteiro (imagem) dentro da caixa -----
+    // Por trás, o campo escondido guarda o texto/código de verdade
+    // (:nome: ou <:nome:id>); na caixa ele aparece como imagem.
+    var SELECAO_EDITOR = {};
+    function editorDoCampo(campo){
+      return document.getElementById("editor-"+campo.id);
+    }
+    function serializarNo(no, saida){
+      if(no.nodeType===3){saida.push(no.nodeValue); return;}
+      if(no.nodeType!==1) return;
+      var tag = no.tagName;
+      if(tag==="IMG"){saida.push(no.dataset.valor||no.alt||""); return;}
+      if(tag==="BR"){saida.push("\n"); return;}
+      var bloco = (tag==="DIV"||tag==="P");
+      if(bloco && saida.length && saida[saida.length-1]!=="\n")
+        saida.push("\n");
+      Array.prototype.forEach.call(no.childNodes,function(filho){
+        serializarNo(filho,saida);
+      });
+    }
+    function serializarEditor(editor){
+      var saida = [];
+      Array.prototype.forEach.call(editor.childNodes,function(filho){
+        serializarNo(filho,saida);
+      });
+      return saida.join("").replace(/\n+$/,"");
+    }
+    function offsetDoPonto(editor, no, desloc){
+      var total = 0, achou = false;
+      function andar(atual){
+        if(achou) return;
+        if(atual===no){
+          if(atual.nodeType===3) total += desloc;
+          else{
+            for(var i=0;i<desloc && i<atual.childNodes.length;i++){
+              var parte=[]; serializarNo(atual.childNodes[i],parte);
+              total += parte.join("").length;
+            }
+          }
+          achou = true; return;
+        }
+        if(atual.nodeType===3){total += atual.nodeValue.length; return;}
+        if(atual.nodeType!==1) return;
+        if(atual.tagName==="IMG"){
+          total += (atual.dataset.valor||atual.alt||"").length; return;
+        }
+        if(atual.tagName==="BR"){total += 1; return;}
+        Array.prototype.forEach.call(atual.childNodes,andar);
+      }
+      andar(editor);
+      return total;
+    }
+    function offsetsSelecaoEditor(editor){
+      var sel = window.getSelection();
+      if(!sel || !sel.rangeCount) return null;
+      var r = sel.getRangeAt(0);
+      if(!editor.contains(r.startContainer)) return null;
+      return {ini:offsetDoPonto(editor,r.startContainer,r.startOffset),
+              fim:offsetDoPonto(editor,r.endContainer,r.endOffset)};
+    }
+    function definirCaretEditor(editor, ini, fim){
+      var pontos = [], total = 0;
+      function andar(no){
+        if(no.nodeType===3){
+          pontos.push({no:no,ini:total,fim:total+no.nodeValue.length,
+                       texto:true});
+          total += no.nodeValue.length; return;
+        }
+        if(no.nodeType!==1) return;
+        if(no.tagName==="IMG" || no.tagName==="BR"){
+          var len = no.tagName==="BR" ? 1
+            : (no.dataset.valor||no.alt||"").length;
+          pontos.push({no:no,ini:total,fim:total+len,texto:false});
+          total += len; return;
+        }
+        Array.prototype.forEach.call(no.childNodes,andar);
+      }
+      andar(editor);
+      function ponto(offset){
+        for(var i=0;i<pontos.length;i++){
+          var pt = pontos[i];
+          if(offset<=pt.fim){
+            if(pt.texto)
+              return {no:pt.no,desloc:Math.max(0,offset-pt.ini)};
+            var pai = pt.no.parentNode;
+            var idx = Array.prototype.indexOf.call(pai.childNodes,pt.no);
+            return {no:pai,desloc:offset<=pt.ini ? idx : idx+1};
+          }
+        }
+        return {no:editor,desloc:editor.childNodes.length};
+      }
+      try{
+        var a = ponto(ini), b = ponto(fim==null?ini:fim);
+        var range = document.createRange();
+        range.setStart(a.no,a.desloc); range.setEnd(b.no,b.desloc);
+        var sel = window.getSelection();
+        sel.removeAllRanges(); sel.addRange(range);
+      }catch(e){}
+    }
+    function imgEditorEl(token, url, nome){
+      var img = document.createElement("img");
+      img.className = "emoji-editor"; img.src = url;
+      img.alt = ":"+nome+":"; img.title = ":"+nome+":";
+      img.dataset.valor = token;
+      img.setAttribute("contenteditable","false");
+      img.draggable = false;
+      return img;
+    }
+    function renderizarEditor(campo){
+      var editor = editorDoCampo(campo); if(!editor) return;
+      var texto = campo.value||"";
+      garantirPublicos(texto);
+      editor.innerHTML = "";
+      var re = /<(a)?:([A-Za-z0-9_]+):(\d+)>|:([A-Za-z0-9_]{2,32}):/g;
+      var ultimo = 0, m;
+      function porTexto(trecho){
+        trecho.split("\n").forEach(function(parte,i){
+          if(i>0) editor.appendChild(document.createElement("br"));
+          if(parte) editor.appendChild(document.createTextNode(parte));
+        });
+      }
+      while((m = re.exec(texto)) !== null){
+        var item = m[4] ? itemEmojiPorNome(m[4]) : null;
+        if(m[4] && !item) continue; // desconhecido: fica :nome: por ora
+        porTexto(texto.slice(ultimo,m.index));
+        if(m[4]) editor.appendChild(imgEditorEl(m[0],item.url,m[4]));
+        else editor.appendChild(imgEditorEl(m[0],
+          "https://cdn.discordapp.com/emojis/"+m[3]+
+          (m[1]?".gif":".png")+"?size=64", m[2]));
+        ultimo = m.index+m[0].length;
+      }
+      porTexto(texto.slice(ultimo));
+    }
+    function sincronizarEditor(campo, converter){
+      var editor = editorDoCampo(campo); if(!editor) return;
+      var sel = offsetsSelecaoEditor(editor);
+      campo.value = serializarEditor(editor);
+      if(converter){
+        // Qualquer :nome:/código conhecido na caixa vira imagem,
+        // não só o colado no cursor (vale pra ditado e colar também).
+        var temTexto = /<a?:[A-Za-z0-9_]+:\d+>/.test(editor.textContent);
+        (campo.value||"").replace(/:([A-Za-z0-9_]{2,32}):/g,
+          function(tudo,nome){
+            if(itemEmojiPorNome(nome) &&
+               editor.textContent.indexOf(tudo)>=0) temTexto = true;
+            return tudo;
+          });
+        if(temTexto){
+          renderizarEditor(campo);
+          if(sel) definirCaretEditor(editor,sel.ini,sel.fim);
+        }else if(sel){
+          var antes = campo.value.slice(0,sel.ini);
+          var m = antes.match(/:([A-Za-z0-9_]{2,32}):$/);
+          if(m) buscarPublicoPorNome(m[1]);
+        }
+      }
+      if(sel) SELECAO_EDITOR[campo.id] = sel;
+      campo.dispatchEvent(new Event("input",{bubbles:true}));
+    }
+    function converterEmojisPendentes(){
+      ["f-bio","f-atividade"].forEach(function(id){
+        var campo = $(id); if(!campo) return;
+        var editor = editorDoCampo(campo); if(!editor) return;
+        var pendente = false;
+        (campo.value||"").replace(/:([A-Za-z0-9_]{2,32}):/g,
+          function(tudo,nome){
+            if(itemEmojiPorNome(nome) &&
+               editor.textContent.indexOf(tudo)>=0) pendente = true;
+            return tudo;
+          });
+        if(!pendente) return;
+        var sel = offsetsSelecaoEditor(editor);
+        renderizarEditor(campo);
+        if(sel && document.activeElement===editor)
+          definirCaretEditor(editor,sel.ini,sel.fim);
+      });
+    }
+    function iniciarEditoresVisuais(){
+      ["f-bio","f-atividade"].forEach(function(id){
+        var campo = $(id); if(!campo) return;
+        var editor = editorDoCampo(campo); if(!editor) return;
+        renderizarEditor(campo);
+        editor.addEventListener("input",function(){
+          sincronizarEditor(campo,true);
+          atualizarSugestoes(campo);
+        });
+        editor.addEventListener("blur",function(){
+          sincronizarEditor(campo,false);
+          setTimeout(function(){fecharSugestoes(campo)},250);
+        });
+        editor.addEventListener("keydown",function(e){
+          if(e.key!=="Enter" || e.isComposing) return;
+          e.preventDefault();
+          if(id==="f-atividade"){editor.blur(); return;}
+          var sel = offsetsSelecaoEditor(editor) ||
+                    SELECAO_EDITOR[id] ||
+                    {ini:campo.value.length,fim:campo.value.length};
+          substituirSelecao(campo,sel.ini,sel.fim,"\n",
+                            sel.ini+1,sel.ini+1);
+        });
+        editor.addEventListener("paste",function(e){
+          e.preventDefault();
+          var texto = (e.clipboardData||window.clipboardData)
+            .getData("text")||"";
+          if(id==="f-atividade") texto = texto.replace(/\s*\n\s*/g," ");
+          var sel = offsetsSelecaoEditor(editor) ||
+                    SELECAO_EDITOR[id] ||
+                    {ini:campo.value.length,fim:campo.value.length};
+          substituirSelecao(campo,sel.ini,sel.fim,texto,
+                            sel.ini+texto.length,sel.ini+texto.length);
+        });
+      });
+      document.addEventListener("selectionchange",function(){
+        ["f-bio","f-atividade"].forEach(function(id){
+          var campo = $(id); if(!campo) return;
+          var editor = editorDoCampo(campo); if(!editor) return;
+          var sel = offsetsSelecaoEditor(editor);
+          if(sel) SELECAO_EDITOR[id] = sel;
+        });
+      });
+      // Botão da barra não rouba a seleção da caixa.
+      document.querySelectorAll(".editor-barra button").forEach(
+        function(b){
+          b.addEventListener("mousedown",function(e){
+            e.preventDefault();
+          });
+        });
+    }
     function selecaoDoCampo(campo){
+      var editor = editorDoCampo(campo);
+      if(editor){
+        var sel = offsetsSelecaoEditor(editor) ||
+                  SELECAO_EDITOR[campo.id] ||
+                  {ini:campo.value.length,fim:campo.value.length};
+        return {ini:sel.ini,fim:sel.fim,
+                texto:campo.value.slice(sel.ini,sel.fim)};
+      }
       var ini = campo.selectionStart==null ? campo.value.length
                                            : campo.selectionStart;
       var fim = campo.selectionEnd==null ? ini : campo.selectionEnd;
@@ -751,8 +998,16 @@ EDITOR_JS = r"""
     }
     function substituirSelecao(campo, ini, fim, novo, selIni, selFim){
       campo.value = campo.value.slice(0,ini)+novo+campo.value.slice(fim);
-      campo.focus();
-      try{campo.setSelectionRange(selIni, selFim)}catch(e){}
+      var editor = editorDoCampo(campo);
+      if(editor){
+        renderizarEditor(campo);
+        editor.focus();
+        definirCaretEditor(editor,selIni,selFim);
+        SELECAO_EDITOR[campo.id] = {ini:selIni,fim:selFim};
+      }else{
+        campo.focus();
+        try{campo.setSelectionRange(selIni, selFim)}catch(e){}
+      }
       campo.dispatchEvent(new Event("input",{bubbles:true}));
       atualizar();
     }
@@ -846,8 +1101,12 @@ EDITOR_JS = r"""
       caixa.style.display = "flex";
     }
     function atualizarSugestoes(campo){
-      var pos = campo.selectionStart==null ? campo.value.length
-                                            : campo.selectionStart;
+      var editorSug = editorDoCampo(campo);
+      var pos = editorSug
+        ? ((offsetsSelecaoEditor(editorSug)||
+            SELECAO_EDITOR[campo.id]||{}).fim)
+        : campo.selectionStart;
+      if(pos==null) pos = campo.value.length;
       var antes = campo.value.slice(0,pos);
       var m = antes.match(/:([A-Za-z0-9_]{1,32})$/);
       if(!m || antes.slice(0,m.index).slice(-1)==="<"){
@@ -880,7 +1139,7 @@ EDITOR_JS = r"""
           }).catch(function(){});
       }, 450);
     }
-    ["f-bio","f-atividade","f-emoji-status"].forEach(function(id){
+    ["f-emoji-status"].forEach(function(id){
       var campo = $(id); if(!campo) return;
       campo.addEventListener("input",function(){
         atualizarSugestoes(campo);
@@ -893,8 +1152,8 @@ EDITOR_JS = r"""
       var b = e.target.closest("button[data-sugestao]");
       if(!b) return;
       var campo = $(b.dataset.campo); if(!campo) return;
-      var pos = campo.selectionStart==null ? campo.value.length
-                                            : campo.selectionStart;
+      var selSug = selecaoDoCampo(campo);
+      var pos = selSug.fim;
       var antes = campo.value.slice(0,pos);
       var m = antes.match(/:([A-Za-z0-9_]{1,32})$/);
       var ini = m ? pos-m[0].length : pos;
@@ -1113,10 +1372,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         </div>
         <label>Bio</label>
         {editor_barra("f-bio")}
-        <textarea name="bio" id="f-bio" maxlength="1000" placeholder="Escreve aqui… digita :pepe: que vira emoji na prévia">{esc(p.get('bio',''))}</textarea>
+        <div class="editor-visual" id="editor-f-bio" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Bio" data-campo="f-bio" data-placeholder="Escreve aqui… digita :pepe: que o emoji aparece inteiro aqui dentro">{esc(p.get('bio',''))}</div>
+        <input type="hidden" name="bio" id="f-bio" value="{esc(p.get('bio',''))}">
         <div class="emoji-sugestoes" id="sugestoes-f-bio"></div>
         <div class="contador" id="contador-bio"></div>
-        <div class="hint">Seleciona um pedaço do texto e toca num botão pra formatar, ou escolhe uma fonte estilizada e toca em Aplicar fonte. Digita <b>:nome:</b> (ex.: :pepe:) que o emoji aparece na prévia em tempo real — dos servidores dela ou público, ela importa ao salvar. Na bio do Discord pegam negrito, itálico, sublinhado, riscado, código, spoiler, citação e texto pequeno; título pode aparecer como texto comum em alguns lugares.</div>
+        <div class="hint">Seleciona um pedaço do texto e toca num botão pra formatar, ou escolhe uma fonte estilizada e toca em Aplicar fonte. Digita <b>:nome:</b> (ex.: :pepe:) que o emoji aparece inteiro aqui dentro da caixa, em tempo real — dos servidores dela ou público, ela importa ao salvar. Na bio do Discord pegam negrito, itálico, sublinhado, riscado, código, spoiler, citação e texto pequeno; título pode aparecer como texto comum em alguns lugares.</div>
         <label>Status</label>
         <select name="status" id="f-status">{status_opts}</select>
         <div class="hint">A bolinha colorida do lado da foto. Transmitindo deixa a bolinha roxa, igual live na Twitch.</div>
@@ -1135,10 +1395,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="hint">Emoji comum, <b>:nome:</b> de emoji dela/público, ou toca na fileira. É o emoji que aparece do lado do texto de atividade — o Discord só mostra 1 emoji personalizado ali. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>
         <label>Texto de atividade / status</label>
         {editor_barra("f-atividade", atividade=True)}
-        <input type="text" name="atividade" id="f-atividade" maxlength="300" autocomplete="off" value="{esc(p.get('atividade',''))}" placeholder="ex.: :pepe: filha de sxsmi">
+        <div class="editor-visual" id="editor-f-atividade" contenteditable="true" role="textbox" aria-multiline="false" aria-label="Texto de atividade" data-campo="f-atividade" data-placeholder="ex.: :pepe: filha de sxsmi">{esc(p.get('atividade',''))}</div>
+        <input type="hidden" name="atividade" id="f-atividade" value="{esc(p.get('atividade',''))}">
         <div class="emoji-sugestoes" id="sugestoes-f-atividade"></div>
         <div class="contador" id="contador-atividade"></div>
-        <div class="hint">Frasezinha embaixo do nome dela, até 128 caracteres. Digita <b>:nome:</b> aqui que ele vira o emoji do status. Atenção: no status o Discord <b>não</b> formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.</div>
+        <div class="hint">Frasezinha embaixo do nome dela, até 128 caracteres. Digita <b>:nome:</b> aqui que o emoji aparece inteiro dentro da caixa e vira o emoji do status. Atenção: no status o Discord <b>não</b> formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.</div>
       </section>
 
       <section class="{cls_sec('funcoes')}" id="aba-funcoes"><h2>Funções</h2>
@@ -1741,6 +2002,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
               if(res.d.perfil.bio!=null) $("f-bio").value=res.d.perfil.bio;
               if(res.d.perfil.atividade!=null) $("f-atividade").value=res.d.perfil.atividade;
               if(res.d.perfil.emoji_status!=null) $("f-emoji-status").value=res.d.perfil.emoji_status;
+              if(typeof renderizarEditor==="function"){{
+                renderizarEditor($("f-bio"));
+                renderizarEditor($("f-atividade"));
+              }}
               atualizar();
             }}
             limparRascunho();
@@ -1837,7 +2102,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     function atualizarEmojis(){{
       return fetch("/api/emojis",{{credentials:"same-origin"}})
         .then(function(r){{return r.json()}})
-        .then(function(d){{EMOJIS_ESTADO=d;renderEmojis();atualizar()}})
+        .then(function(d){{EMOJIS_ESTADO=d;renderEmojis();if(typeof converterEmojisPendentes==="function")converterEmojisPendentes();atualizar()}})
         .catch(function(){{}});
     }}
     $("emoji-busca").addEventListener("input",renderEmojis);
@@ -1971,7 +2236,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     function camposRascunho(){{
       return Array.prototype.slice.call(
         document.querySelectorAll("#form input, #form textarea, #form select"))
-        .filter(function(el){{return el.name && el.type!=="file" && el.type!=="hidden" && el.type!=="password"}});
+        .filter(function(el){{return el.name && el.type!=="file" && el.type!=="password" && (el.type!=="hidden" || el.id==="f-bio" || el.id==="f-atividade")}});
     }}
     function salvarRascunho(){{
       try{{
@@ -2038,6 +2303,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     }});
     var toast=$("toast");
     if(toast && toast.textContent) setTimeout(function(){{toast.style.display="none"}},5000);
+    if(typeof iniciarEditoresVisuais==="function") iniciarEditoresVisuais();
     atualizar();
     var posSalva=parseInt($("f-pos").value||"0",10);
     if(posSalva>0) setTimeout(function(){{window.scrollTo(0,posSalva)}},30);
