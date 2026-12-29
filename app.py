@@ -32,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-cartao-ajustes-v17"
+VERSAO_SITE = "2026-12-29-editor-bio-status-v18"
 BIO_MAX = 190  # limite da bio dela no site/Discord
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
@@ -218,6 +218,45 @@ def buscar_emojis_publicos(termo):
                if palavras and all(w in _norm(x["nome"]) for w in palavras)]
     achados.sort(key=lambda x: (-x["faves"], x["nome"].lower()))
     return achados[:60], len(catalogo)
+
+
+# ---------- editor da bio/status: :nome: vira emoji ----------
+# Ele digita :pepe: e a prévia mostra o emoji. Ao salvar, emoji dos
+# servidores dela já vira código aqui; emoji público fica como :nome:
+# na config e a Clair importa/resolve ao aplicar (e grava o código).
+_RE_PLACEHOLDER_EMOJI = re.compile(r"(?<!<):([A-Za-z0-9_]{2,32}):(?!\d+>)")
+_RE_CODIGO_EMOJI = re.compile(r"<a?:[A-Za-z0-9_]{2,32}:\d{5,25}>")
+
+
+def _norm_nome_emoji(nome):
+    t = unicodedata.normalize("NFD", str(nome or "").strip().lower())
+    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9]+", "_", t).strip("_")
+
+
+def _mapa_catalogo_emojis():
+    mapa = {}
+    for item in load_emojis_state().get("emojis") or []:
+        codigo = str(item.get("codigo") or "")
+        nome = _norm_nome_emoji(item.get("nome"))
+        if nome and _RE_CODIGO_EMOJI.fullmatch(codigo):
+            mapa.setdefault(nome, codigo)
+    return mapa
+
+
+def _resolver_placeholders_catalogo(texto, mapa=None):
+    mapa = _mapa_catalogo_emojis() if mapa is None else mapa
+    return _RE_PLACEHOLDER_EMOJI.sub(
+        lambda m: mapa.get(_norm_nome_emoji(m.group(1)), m.group(0)),
+        str(texto or ""))
+
+
+def _estimar_tamanho_bio(texto):
+    """Tamanho final estimado: :nome: público vira código longo."""
+    total = len(texto)
+    for m in _RE_PLACEHOLDER_EMOJI.finditer(texto):
+        total += max(0, 34 - len(m.group(0)))
+    return total
 
 
 def _limpar_item_catalogo(item):
@@ -414,6 +453,28 @@ touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;margin:0
 .recorte-mascara{position:absolute;inset:0;pointer-events:none;border:2px solid rgba(255,255,255,.85);border-radius:12px}
 .recorte-mascara.circulo{border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.55)}
 .recorte input[type=range]{width:100%;accent-color:#e11d2e;height:36px}
+.editor-barra{display:flex;gap:6px;overflow-x:auto;padding:8px 2px 4px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.editor-barra::-webkit-scrollbar{display:none}
+.editor-barra button{flex:0 0 auto;min-width:38px;background:#1c1418;color:#f2eaea;border:1px solid #402a30;
+border-radius:9px;padding:8px 10px;font-family:inherit;font-size:.92rem;cursor:pointer}
+.editor-barra button:active{background:#8f1220;color:#fff}
+.editor-barra button:disabled{opacity:.38;cursor:default}
+.editor-barra select{flex:0 0 auto;width:auto;padding:8px 10px;font-size:.92rem}
+.contador{text-align:right;color:#9a8285;font-size:.8rem;margin-top:4px}
+.contador.estourou{color:#ff8291;font-weight:700}
+.emoji-sugestoes{display:none;gap:6px;overflow-x:auto;padding:8px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.emoji-sugestoes::-webkit-scrollbar{display:none}
+.emoji-sugestoes button{flex:0 0 auto;display:flex;align-items:center;gap:7px;background:#1c1418;color:#f2eaea;
+border:1px solid #7d1a28;border-radius:999px;padding:6px 11px 6px 7px;font-family:inherit;font-size:.82rem;cursor:pointer}
+.emoji-sugestoes img{width:26px;height:26px;object-fit:contain}
+.pbio img.emoji-bio,.pact img.emoji-bio{width:1.2em;height:1.2em;vertical-align:-0.22em;object-fit:contain}
+.pbio h1,.pbio h2,.pbio h3{margin:.25em 0;color:#f2f3f5}
+.pbio h1{font-size:1.35em}.pbio h2{font-size:1.18em}.pbio h3{font-size:1.05em}
+.pbio blockquote{margin:.3em 0;padding-left:10px;border-left:3px solid #4e5058;color:#dbdee1}
+.pbio .subtexto{font-size:.78em;color:#b5bac1}
+.pbio code{background:#1e1f22;border-radius:4px;padding:1px 4px;font-family:Consolas,monospace;font-size:.9em}
+.pbio .spoiler{background:#1e1f22;color:transparent;border-radius:4px;padding:0 3px;cursor:pointer}
+.pbio .spoiler.aberto{color:inherit}
 @media(max-width:560px){.wrap{padding:12px 10px 110px}.card{padding:14px}h1{font-size:1.5rem;margin-top:14px}
 .sub{margin-bottom:14px}.bv-sticky{top:56px}}
 """
@@ -466,6 +527,379 @@ def login_page(erro=""):
 
 def esc(v):
     return html.escape(str(v), quote=True)
+
+# JS do editor da bio/status (string comum, fora do f-string da página):
+# prévia markdown, :nome: vira emoji, fontes Unicode, autocomplete.
+EDITOR_JS = r"""
+    var PUBLICOS_POR_NOME = {}, PUBLICOS_BUSCANDO = {};
+    function normNomeEmoji(n){
+      return (n||"").toLowerCase().normalize("NFD")
+        .replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"_")
+        .replace(/^_+|_+$/g,"");
+    }
+    function catalogoPorNome(){
+      var mapa = {};
+      ((typeof EMOJIS_ESTADO!=="undefined"&&EMOJIS_ESTADO.emojis)||[])
+        .forEach(function(x){
+          var n = normNomeEmoji(x.nome);
+          if(n && !mapa[n]) mapa[n] = x;
+        });
+      return mapa;
+    }
+    function itemEmojiPorNome(nome){
+      var n = normNomeEmoji(nome);
+      return catalogoPorNome()[n] || PUBLICOS_POR_NOME[n] || null;
+    }
+    function imgEmojiHtml(url, nome){
+      return '<img class="emoji-bio" src="'+escHtml(url)+'" alt=":'+
+        escHtml(nome||"emoji")+':" title=":'+escHtml(nome||"emoji")+':">';
+    }
+    function escolherPublico(itens, nome){
+      var n = normNomeEmoji(nome);
+      var candidatos = (itens||[]).filter(function(x){
+        var t = normNomeEmoji(x.nome);
+        return t===n || ("_"+t+"_").indexOf("_"+n+"_")>=0;
+      });
+      candidatos.sort(function(a,b){
+        var ea = normNomeEmoji(a.nome)===n ? 0 : 1;
+        var eb = normNomeEmoji(b.nome)===n ? 0 : 1;
+        return ea-eb || (b.faves||0)-(a.faves||0);
+      });
+      return candidatos[0] || null;
+    }
+    function buscarPublicoPorNome(nome){
+      var n = normNomeEmoji(nome);
+      if(!n || PUBLICOS_POR_NOME[n] || PUBLICOS_BUSCANDO[n]) return;
+      PUBLICOS_BUSCANDO[n] = true;
+      fetch("/api/emojis/publicos?q="+encodeURIComponent(n),
+            {credentials:"same-origin"})
+        .then(function(r){return r.json()})
+        .then(function(d){
+          (d.itens||[]).forEach(function(x){
+            var t = normNomeEmoji(x.nome);
+            if(t && !PUBLICOS_POR_NOME[t]) PUBLICOS_POR_NOME[t] = x;
+          });
+          var escolhido = escolherPublico(d.itens, n);
+          if(escolhido) PUBLICOS_POR_NOME[n] = escolhido;
+        })
+        .catch(function(){})
+        .then(function(){delete PUBLICOS_BUSCANDO[n]; atualizar();});
+    }
+    function garantirPublicos(texto){
+      var re = /:([A-Za-z0-9_]{2,32}):/g, m;
+      while((m = re.exec(texto||"")) !== null){
+        if(!itemEmojiPorNome(m[1])) buscarPublicoPorNome(m[1]);
+      }
+    }
+    function renderInlineBio(t){
+      var tokens = [];
+      function token(html){
+        tokens.push(html);
+        return "\uE000"+(tokens.length-1)+"\uE001";
+      }
+      t = String(t||"");
+      t = t.replace(/<(a)?:([A-Za-z0-9_]+):(\d+)>/g,
+        function(tudo, animado, nome, id){
+          return token(imgEmojiHtml(
+            "https://cdn.discordapp.com/emojis/"+id+
+            (animado?".gif":".png")+"?size=64", nome));
+        });
+      t = t.replace(/(^|[^<]):([A-Za-z0-9_]{2,32}):(?!\d+>)/g,
+        function(tudo, antes, nome){
+          var item = itemEmojiPorNome(nome);
+          return antes + (item ? token(imgEmojiHtml(item.url, nome))
+                               : ":"+nome+":");
+        });
+      t = t.replace(/`([^`\n]+)`/g, function(tudo, codigo){
+        return token("<code>"+escHtml(codigo)+"</code>");
+      });
+      t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
+        function(tudo, rotulo, url){
+          return token('<a href="'+escHtml(url)+'" target="_blank" '+
+            'rel="noopener">'+escHtml(rotulo)+"</a>");
+        });
+      t = escHtml(t);
+      t = t.replace(/\|\|([^|]+)\|\|/g,
+        '<span class="spoiler" title="toca pra revelar">$1</span>');
+      t = t.replace(/\*\*\*([^*]+)\*\*\*/g, "<b><i>$1</i></b>");
+      t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+      t = t.replace(/__([^_]+)__/g, "<u>$1</u>");
+      t = t.replace(/~~([^~]+)~~/g, "<s>$1</s>");
+      t = t.replace(/\*([^*\n]+)\*/g, "<i>$1</i>");
+      t = t.replace(/(^|[^A-Za-z0-9])_([^_\n]+)_(?![A-Za-z0-9])/g,
+        "$1<i>$2</i>");
+      t = t.replace(/\uE000(\d+)\uE001/g, function(tudo, i){
+        return tokens[parseInt(i,10)] || "";
+      });
+      return t;
+    }
+    function renderBioHtml(t){
+      garantirPublicos(t);
+      return String(t||"").split("\n").map(function(linha){
+        var m;
+        if((m = linha.match(/^(#{1,3})\s+(.*)$/)))
+          return "<h"+m[1].length+">"+renderInlineBio(m[2])+
+                 "</h"+m[1].length+">";
+        if((m = linha.match(/^>\s?(.*)$/)))
+          return "<blockquote>"+renderInlineBio(m[1])+"</blockquote>";
+        if((m = linha.match(/^-#\s+(.*)$/)))
+          return '<div class="subtexto">'+renderInlineBio(m[1])+"</div>";
+        return renderInlineBio(linha);
+      }).join("<br>");
+    }
+    function primeiroEmojiAtividade(texto){
+      // No status o Discord mostra 1 emoji personalizado, do lado do
+      // texto. :nome:/código no texto de atividade vira esse emoji.
+      var m = String(texto||"").match(
+        /<a?:[A-Za-z0-9_]+:\d+>|(?<!<):[A-Za-z0-9_]{2,32}:(?!\d+>)/);
+      if(!m) return {emoji:"", texto:String(texto||"")};
+      var resto = (texto.slice(0,m.index)+" "+
+                   texto.slice(m.index+m[0].length))
+                  .replace(/\s+/g," ").trim();
+      return {emoji:m[0], texto:resto};
+    }
+    function emojiValorHtml(v){
+      v = (v||"").trim(); if(!v) return "";
+      var m = v.match(/^<(a)?:([A-Za-z0-9_]+):(\d+)>$/);
+      if(m) return imgEmojiHtml("https://cdn.discordapp.com/emojis/"+
+        m[3]+(m[1]?".gif":".png")+"?size=64", m[2])+" ";
+      m = v.match(/^:([A-Za-z0-9_]{2,32}):$/);
+      if(m){
+        garantirPublicos(v);
+        var item = itemEmojiPorNome(m[1]);
+        return item ? imgEmojiHtml(item.url, m[1])+" "
+                    : escHtml(v)+" ";
+      }
+      return escHtml(v)+" ";
+    }
+    function tamanhoBioEstimado(t){
+      var mapa = catalogoPorNome(), total = String(t||"").length;
+      String(t||"").replace(/(^|[^<]):([A-Za-z0-9_]{2,32}):(?!\d+>)/g,
+        function(tudo, antes, nome){
+          var item = mapa[normNomeEmoji(nome)];
+          total += (item && item.codigo ? item.codigo.length : 34)
+                   - (nome.length+2);
+          return tudo;
+        });
+      return total;
+    }
+    function atualizarContadores(){
+      var bio = $("f-bio"), cb = $("contador-bio");
+      if(bio && cb){
+        var n = tamanhoBioEstimado(bio.value.trim());
+        cb.textContent = n+" / 190 caracteres"+
+          (n>190 ? " — passou do limite da bio!" : "");
+        cb.className = "contador"+(n>190 ? " estourou" : "");
+      }
+      var at = $("f-atividade"), ca = $("contador-atividade");
+      if(at && ca){
+        var limpo = primeiroEmojiAtividade(at.value).texto;
+        ca.textContent = limpo.length+" / 128 caracteres"+
+          (limpo.length>128 ? " — passou do limite do status!" : "");
+        ca.className = "contador"+(limpo.length>128 ? " estourou" : "");
+      }
+    }
+    // Fontes estilizadas via caracteres Unicode (funcionam na bio e
+    // no status, porque não dependem de markdown).
+    function mapaFonte(inicioMai, inicioMin, excecoes, inicioDig){
+      var mapa = {};
+      for(var i=0;i<26;i++){
+        mapa[String.fromCharCode(65+i)] =
+          String.fromCodePoint(inicioMai+i);
+        mapa[String.fromCharCode(97+i)] =
+          String.fromCodePoint(inicioMin+i);
+      }
+      if(inicioDig) for(var d=0;d<10;d++)
+        mapa[String(d)] = String.fromCodePoint(inicioDig+d);
+      Object.keys(excecoes||{}).forEach(function(k){
+        mapa[k] = excecoes[k];
+      });
+      return mapa;
+    }
+    var FONTES = {
+      cursivo: mapaFonte(0x1D49C, 0x1D4B6,
+        {B:"ℬ",E:"ℰ",F:"ℱ",H:"ℋ",I:"ℐ",L:"ℒ",M:"ℳ",R:"ℛ",
+         e:"ℯ",g:"ℊ",o:"ℴ"}),
+      gotico: mapaFonte(0x1D504, 0x1D51E,
+        {C:"ℭ",H:"ℌ",I:"ℑ",R:"ℜ",Z:"ℨ"}),
+      negrito: mapaFonte(0x1D400, 0x1D41A, {}, 0x1D7CE),
+      italico: mapaFonte(0x1D434, 0x1D44E, {h:"ℎ"}),
+      mono: mapaFonte(0x1D670, 0x1D68A, {}, 0x1D7F6)
+    };
+    (function(){
+      var pequeno = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘꞯʀꜱᴛᴜᴠᴡxʏᴢ", mapa = {};
+      for(var i=0;i<26;i++){
+        mapa[String.fromCharCode(65+i)] = pequeno[i];
+        mapa[String.fromCharCode(97+i)] = pequeno[i];
+      }
+      FONTES.pequeno = mapa;
+    })();
+    function aplicarFonteTexto(texto, estilo){
+      var mapa = FONTES[estilo]; if(!mapa) return texto;
+      return String(texto||"").normalize("NFD").split("")
+        .map(function(c){return mapa[c] || c}).join("");
+    }
+    function selecaoDoCampo(campo){
+      var ini = campo.selectionStart==null ? campo.value.length
+                                           : campo.selectionStart;
+      var fim = campo.selectionEnd==null ? ini : campo.selectionEnd;
+      return {ini:ini, fim:fim, texto:campo.value.slice(ini,fim)};
+    }
+    function substituirSelecao(campo, ini, fim, novo, selIni, selFim){
+      campo.value = campo.value.slice(0,ini)+novo+campo.value.slice(fim);
+      campo.focus();
+      try{campo.setSelectionRange(selIni, selFim)}catch(e){}
+      campo.dispatchEvent(new Event("input",{bubbles:true}));
+      atualizar();
+    }
+    function envolverSelecao(campo, antes, depois){
+      var s = selecaoDoCampo(campo);
+      var texto = s.texto || "texto";
+      substituirSelecao(campo, s.ini, s.fim, antes+texto+depois,
+        s.ini+antes.length, s.ini+antes.length+texto.length);
+    }
+    function transformarSelecao(campo, fn){
+      var s = selecaoDoCampo(campo);
+      var texto = s.texto || "texto";
+      var novo = fn(texto);
+      substituirSelecao(campo, s.ini, s.fim, novo,
+        s.ini, s.ini+novo.length);
+    }
+    function prefixarLinhas(campo, prefixo){
+      var s = selecaoDoCampo(campo);
+      var iniLinha = campo.value.lastIndexOf("\n", s.ini-1)+1;
+      var trecho = campo.value.slice(iniLinha, s.fim) || "texto";
+      var novo = trecho.split("\n").map(function(l){
+        return prefixo+l;
+      }).join("\n");
+      substituirSelecao(campo, iniLinha, s.fim, novo,
+        iniLinha+prefixo.length, iniLinha+novo.length);
+    }
+    document.addEventListener("click", function(e){
+      var b = e.target.closest("button[data-editor]");
+      if(b){
+        var campo = $(b.dataset.editor); if(!campo) return;
+        var fmt = b.dataset.formato, atividade = campo.id==="f-atividade";
+        if(atividade){
+          // Status não renderiza markdown: vira Unicode de verdade.
+          if(fmt==="negrito")
+            transformarSelecao(campo,function(t){
+              return aplicarFonteTexto(t,"negrito")});
+          else if(fmt==="italico")
+            transformarSelecao(campo,function(t){
+              return aplicarFonteTexto(t,"italico")});
+          else if(fmt==="codigo")
+            transformarSelecao(campo,function(t){
+              return aplicarFonteTexto(t,"mono")});
+          else if(fmt==="sublinhado")
+            transformarSelecao(campo,function(t){
+              return t.split("").join("\u0332")+"\u0332"});
+          else if(fmt==="riscado")
+            transformarSelecao(campo,function(t){
+              return t.split("").join("\u0336")+"\u0336"});
+          return;
+        }
+        if(fmt==="negrito") envolverSelecao(campo,"**","**");
+        else if(fmt==="italico") envolverSelecao(campo,"*","*");
+        else if(fmt==="sublinhado") envolverSelecao(campo,"__","__");
+        else if(fmt==="riscado") envolverSelecao(campo,"~~","~~");
+        else if(fmt==="codigo") envolverSelecao(campo,"`","`");
+        else if(fmt==="spoiler") envolverSelecao(campo,"||","||");
+        else if(fmt==="citacao") prefixarLinhas(campo,"> ");
+        else if(fmt==="titulo") prefixarLinhas(campo,"### ");
+        else if(fmt==="subtexto") prefixarLinhas(campo,"-# ");
+        return;
+      }
+      var bf = e.target.closest("button[data-fonte-aplicar]");
+      if(bf){
+        var campoF = $(bf.dataset.fonteAplicar); if(!campoF) return;
+        var sel = document.querySelector(
+          'select[data-fonte-select="'+bf.dataset.fonteAplicar+'"]');
+        var estilo = sel ? sel.value : "cursivo";
+        transformarSelecao(campoF,function(t){
+          return aplicarFonteTexto(t,estilo)});
+        return;
+      }
+      var sp = e.target.closest(".pbio .spoiler");
+      if(sp) sp.classList.toggle("aberto");
+    });
+    // Autocomplete de :nome: nos campos do editor.
+    var sugestoesTimer = null, sugestoesSeq = 0;
+    function fecharSugestoes(campo){
+      var caixa = $("sugestoes-"+campo.id);
+      if(caixa){caixa.style.display="none"; caixa.innerHTML="";}
+    }
+    function mostrarSugestoes(campo, itens){
+      var caixa = $("sugestoes-"+campo.id);
+      if(!caixa) return;
+      if(!itens.length){fecharSugestoes(campo); return;}
+      caixa.innerHTML = itens.slice(0,10).map(function(x){
+        var nome = normNomeEmoji(x.nome);
+        return '<button type="button" data-sugestao="'+escHtml(nome)+
+          '" data-campo="'+campo.id+'"><img src="'+escHtml(x.url)+
+          '" alt="">:'+escHtml(nome)+":</button>";
+      }).join("");
+      caixa.style.display = "flex";
+    }
+    function atualizarSugestoes(campo){
+      var pos = campo.selectionStart==null ? campo.value.length
+                                            : campo.selectionStart;
+      var antes = campo.value.slice(0,pos);
+      var m = antes.match(/:([A-Za-z0-9_]{1,32})$/);
+      if(!m || antes.slice(0,m.index).slice(-1)==="<"){
+        fecharSugestoes(campo); return;
+      }
+      var termo = normNomeEmoji(m[1]);
+      var doCatalogo = ((typeof EMOJIS_ESTADO!=="undefined"&&
+        EMOJIS_ESTADO.emojis)||[]).filter(function(x){
+          return normNomeEmoji(x.nome).indexOf(termo)>=0;
+        });
+      mostrarSugestoes(campo, doCatalogo);
+      if(termo.length<2) return;
+      var seq = ++sugestoesSeq;
+      if(sugestoesTimer) clearTimeout(sugestoesTimer);
+      sugestoesTimer = setTimeout(function(){
+        fetch("/api/emojis/publicos?q="+encodeURIComponent(termo),
+              {credentials:"same-origin"})
+          .then(function(r){return r.json()})
+          .then(function(d){
+            if(seq!==sugestoesSeq) return;
+            var vistos = {}, juntos = [];
+            doCatalogo.concat(d.itens||[]).forEach(function(x){
+              var n = normNomeEmoji(x.nome);
+              if(n && !vistos[n]){vistos[n]=true; juntos.push(x);}
+              if(n && !PUBLICOS_POR_NOME[n] &&
+                 (x.servidor||"").indexOf("emoji.gg")>=0)
+                PUBLICOS_POR_NOME[n] = x;
+            });
+            mostrarSugestoes(campo, juntos);
+          }).catch(function(){});
+      }, 450);
+    }
+    ["f-bio","f-atividade","f-emoji-status"].forEach(function(id){
+      var campo = $(id); if(!campo) return;
+      campo.addEventListener("input",function(){
+        atualizarSugestoes(campo);
+      });
+      campo.addEventListener("blur",function(){
+        setTimeout(function(){fecharSugestoes(campo)},250);
+      });
+    });
+    document.addEventListener("click",function(e){
+      var b = e.target.closest("button[data-sugestao]");
+      if(!b) return;
+      var campo = $(b.dataset.campo); if(!campo) return;
+      var pos = campo.selectionStart==null ? campo.value.length
+                                            : campo.selectionStart;
+      var antes = campo.value.slice(0,pos);
+      var m = antes.match(/:([A-Za-z0-9_]{1,32})$/);
+      var ini = m ? pos-m[0].length : pos;
+      var inserido = ":"+b.dataset.sugestao+": ";
+      substituirSelecao(campo, ini, pos, inserido,
+        ini+inserido.length, ini+inserido.length);
+      fecharSugestoes(campo);
+    });
+"""
 
 
 def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
@@ -564,6 +998,44 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             for rotulo, var in var_chips
         )
         return f'<div class="varchips" title="Toque para colocar na mensagem">{botoes}</div>'
+    def editor_barra(alvo, atividade=False):
+        # Bio: markdown do Discord. Atividade/status: markdown NÃO
+        # renderiza lá, então B/I/código viram fonte Unicode e
+        # spoiler/citação/título ficam desligados (só bio).
+        botoes = [
+            ("negrito", "<b>B</b>", "Negrito"),
+            ("italico", "<i>I</i>", "Itálico"),
+            ("sublinhado", "<u>U</u>", "Sublinhado"),
+            ("riscado", "<s>S</s>", "Riscado"),
+            ("codigo", "&lt;/&gt;", "Código"),
+            ("spoiler", "👁️", "Spoiler (só bio)"),
+            ("citacao", "❝", "Citação (só bio)"),
+            ("titulo", "Título", "Título (só bio)"),
+            ("subtexto", "pequeno", "Texto pequeno (só bio)"),
+        ]
+        html_botoes = "".join(
+            f'<button type="button" data-editor="{alvo}" data-formato="{fmt}" '
+            f'title="{titulo}"'
+            + (' disabled' if atividade and fmt in
+               ("spoiler", "citacao", "titulo", "subtexto") else "")
+            + f'>{rotulo}</button>'
+            for fmt, rotulo, titulo in botoes)
+        fontes = [
+            ("cursivo", "𝒞𝓁𝒶𝒾𝓇 cursivo"),
+            ("gotico", "𝔈𝔩𝔞𝔦𝔯 gótico"),
+            ("negrito", "𝐂𝐥𝐚𝐢𝐫 negrito"),
+            ("italico", "𝐶𝑙𝑎𝑖𝑟 itálico"),
+            ("mono", "𝙲𝚕𝚊𝚒𝚛 mono"),
+            ("pequeno", "ᴄʟᴀɪʀ pequeno"),
+        ]
+        opcoes = "".join(
+            f'<option value="{v}">{rotulo}</option>' for v, rotulo in fontes)
+        return (
+            f'<div class="editor-barra" data-barra="{alvo}">{html_botoes}'
+            f'<select data-fonte-select="{alvo}" aria-label="Fonte estilizada">'
+            f'{opcoes}</select>'
+            f'<button type="button" data-fonte-aplicar="{alvo}">Aplicar fonte</button>'
+            f'</div>')
     toast = (f'<div class="toast" id="toast">✓ {esc(msg)}</div>' if msg else '<div class="toast" id="toast" style="display:none"></div>')
     emojis_cfg = cfg.get("emojis") or {}
     emojis_canal = emojis_cfg.get("canal") or "comandos-bot"
@@ -636,8 +1108,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           <div class="hint">Arrasta a imagem com o dedo pra encaixar no retângulo.</div>
         </div>
         <label>Bio</label>
-        <textarea name="bio" id="f-bio" maxlength="190">{esc(p.get('bio',''))}</textarea>
-        <div class="hint">Texto que aparece no perfil dela.</div>
+        {editor_barra("f-bio")}
+        <textarea name="bio" id="f-bio" maxlength="1000" placeholder="Escreve aqui… digita :pepe: que vira emoji na prévia">{esc(p.get('bio',''))}</textarea>
+        <div class="emoji-sugestoes" id="sugestoes-f-bio"></div>
+        <div class="contador" id="contador-bio"></div>
+        <div class="hint">Seleciona um pedaço do texto e toca num botão pra formatar, ou escolhe uma fonte estilizada e toca em Aplicar fonte. Digita <b>:nome:</b> (ex.: :pepe:) que o emoji aparece na prévia em tempo real — dos servidores dela ou público, ela importa ao salvar. Na bio do Discord pegam negrito, itálico, sublinhado, riscado, código, spoiler, citação e texto pequeno; título pode aparecer como texto comum em alguns lugares.</div>
         <label>Status</label>
         <select name="status" id="f-status">{status_opts}</select>
         <div class="hint">A bolinha colorida do lado da foto. Transmitindo deixa a bolinha roxa, igual live na Twitch.</div>
@@ -650,12 +1125,16 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           <div class="hint">Aparece como o título da live embaixo do nome dela.</div>
         </div>
         <label>Emoji do status</label>
-        <input type="text" name="emoji_status" id="f-emoji-status" maxlength="100" value="{esc(p.get('emoji_status',''))}" placeholder="ex.: 😈 ou toca num emoji abaixo">
+        <input type="text" name="emoji_status" id="f-emoji-status" maxlength="100" autocomplete="off" value="{esc(p.get('emoji_status',''))}" placeholder="ex.: 😈, :pepe: ou toca num emoji abaixo">
+        <div class="emoji-sugestoes" id="sugestoes-f-emoji-status"></div>
         <div class="emoji-status-grade" id="emoji-status-grade"></div>
-        <div class="hint">Emoji comum digitado ou um dos emojis dos servidores dela, tocando na fileira. Vai junto do texto de atividade. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>
-        <label>Texto de atividade</label>
-        <input type="text" name="atividade" id="f-atividade" maxlength="128" value="{esc(p.get('atividade',''))}">
-        <div class="hint">Frasezinha embaixo do nome dela.</div>
+        <div class="hint">Emoji comum, <b>:nome:</b> de emoji dela/público, ou toca na fileira. É o emoji que aparece do lado do texto de atividade — o Discord só mostra 1 emoji personalizado ali. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>
+        <label>Texto de atividade / status</label>
+        {editor_barra("f-atividade", atividade=True)}
+        <input type="text" name="atividade" id="f-atividade" maxlength="300" autocomplete="off" value="{esc(p.get('atividade',''))}" placeholder="ex.: :pepe: filha de sxsmi">
+        <div class="emoji-sugestoes" id="sugestoes-f-atividade"></div>
+        <div class="contador" id="contador-atividade"></div>
+        <div class="hint">Frasezinha embaixo do nome dela, até 128 caracteres. Digita <b>:nome:</b> aqui que ele vira o emoji do status. Atenção: no status o Discord <b>não</b> formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.</div>
       </section>
 
       <section class="{cls_sec('funcoes')}" id="aba-funcoes"><h2>Funções</h2>
@@ -868,6 +1347,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     </form>
     <script>
     var FOTO_ATUAL = "{foto_src}", BANNER_ATUAL = "{banner_src}", CARTAO_ATUAL = "{cartao_src}";
+    var EMOJIS_ESTADO = {emojis_json};
     function $(id){{return document.getElementById(id)}}
     function vars(t){{return (t||"").split("{{membro}}").join('<span class="mention">@NomeDaPessoa</span>')
       .split("{{servidor}}").join("My World Maiden").split("{{quantidade}}").join("42")
@@ -879,21 +1359,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       .split("{{convites}}").join("7").split("{{hora}}").join("14:32")}}
     function escHtml(t){{var d=document.createElement("div");d.textContent=t||"";return d.innerHTML}}
     function setAvatar(el,src){{el.innerHTML = src ? '<img src="'+src+'" alt="">' : "🖤"}}
+    {EDITOR_JS}
     var fotoSrc=FOTO_ATUAL, bannerSrc=BANNER_ATUAL, cartaoSrc=CARTAO_ATUAL;
     var CORES={{online:"#23a55a",idle:"#f0b232",dnd:"#f23f43",invisible:"#80848e",streaming:"#9146ff"}};
     function emojiStatusHtml(){{
-      var v=($("f-emoji-status").value||"").trim(); if(!v) return "";
-      var m=v.match(/^<(a)?:[^:>]+:(\\d+)>$/);
-      if(m){{
-        var item=((typeof EMOJIS_ESTADO!=="undefined"&&EMOJIS_ESTADO.emojis)||[])
-          .filter(function(x){{return x.id===m[2]}})[0];
-        if(item) return '<img src="'+escHtml(item.url)+'" alt=""> ';
-        // Emoji importado dela mesma (público): não está no catálogo dos
-        // servidores, mas a imagem mora no CDN do Discord pelo id.
-        return '<img src="https://cdn.discordapp.com/emojis/'+m[2]+
-          (m[1]?".gif":".png")+'?size=64" alt=""> ';
-      }}
-      return escHtml(v)+" ";
+      return emojiValorHtml(($("f-emoji-status").value||"").trim());
     }}
     function atualizar(){{
       var username=$("f-nome").value||"Clair";
@@ -907,15 +1377,12 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         $("pv-atividade").innerHTML="🟣 Transmitindo: "+
           escHtml(($("f-stream-texto").value||"").trim()||$("f-atividade").value||"ao vivo");
       }}else{{
-        $("pv-atividade").innerHTML=emojiStatusHtml()+escHtml($("f-atividade").value);
+        var atPv=primeiroEmojiAtividade($("f-atividade").value);
+        var emojiPv=($("f-emoji-status").value||"").trim()||atPv.emoji;
+        $("pv-atividade").innerHTML=emojiValorHtml(emojiPv)+escHtml(atPv.texto);
       }}
-      $("pv-bio").innerHTML=escHtml($("f-bio").value).replace(
-        /&lt;(a)?:[A-Za-z0-9_]+:(\\d+)&gt;/g,
-        function(tudo,animado,id){{
-          return '<img src="https://cdn.discordapp.com/emojis/'+id+
-            (animado?".gif":".png")+'?size=64" alt="" '+
-            'style="width:1.15em;height:1.15em;vertical-align:-0.2em;object-fit:contain">';
-        }});
+      $("pv-bio").innerHTML=renderBioHtml($("f-bio").value);
+      atualizarContadores();
       $("pv-dot").style.background=CORES[$("f-status").value]||CORES.dnd;
       setAvatar($("pv-foto"),fotoSrc); setAvatar($("pv-davatar"),fotoSrc); setAvatar($("pv-dm-avatar"),fotoSrc);
       setAvatar($("pv-cartao-avatar"),fotoSrc);
@@ -1266,6 +1733,12 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             ["editor-foto","editor-banner"].forEach(function(id){{
               var ed=$(id); if(ed) ed.style.display="none";
             }});
+            if(res.d.perfil){{
+              if(res.d.perfil.bio!=null) $("f-bio").value=res.d.perfil.bio;
+              if(res.d.perfil.atividade!=null) $("f-atividade").value=res.d.perfil.atividade;
+              if(res.d.perfil.emoji_status!=null) $("f-emoji-status").value=res.d.perfil.emoji_status;
+              atualizar();
+            }}
             limparRascunho();
             $("rascunho-aviso").style.display="none";
             mostrarToast(res.d.mensagem || (teste ?
@@ -1360,7 +1833,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     function atualizarEmojis(){{
       return fetch("/api/emojis",{{credentials:"same-origin"}})
         .then(function(r){{return r.json()}})
-        .then(function(d){{EMOJIS_ESTADO=d;renderEmojis()}})
+        .then(function(d){{EMOJIS_ESTADO=d;renderEmojis();atualizar()}})
         .catch(function(){{}});
     }}
     $("emoji-busca").addEventListener("input",renderEmojis);
@@ -1965,14 +2438,72 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send_json({"ok": False, "erro": erro_stream}, 400)
                     return self.send_html(
                         dashboard_page(cfg, erro=erro_stream), 400)
-            emoji_status = fields.get("emoji_status", "").strip()
-            if emoji_status.startswith("<") and not _re_perfil.fullmatch(
-                    r"<a?:[A-Za-z0-9_]{2,32}:\d+>", emoji_status):
-                erro_emoji = ("Emoji do status inválido: digita um emoji comum "
-                              "(tipo 😈) ou toca num emoji da fileira.")
+            # Editor da bio/status: :nome: de emoji dos servidores dela
+            # já vira código aqui; :nome: público fica na config e a
+            # Clair importa/resolve ao aplicar. Limites conferidos com
+            # o tamanho final estimado, erro claro antes de salvar.
+            def _falhar_editor(mensagem):
                 if via_fetch:
-                    return self.send_json({"ok": False, "erro": erro_emoji}, 400)
-                return self.send_html(dashboard_page(cfg, erro=erro_emoji), 400)
+                    self.send_json({"ok": False, "erro": mensagem}, 400)
+                else:
+                    self.send_html(dashboard_page(cfg, erro=mensagem), 400)
+            mapa_emojis = _mapa_catalogo_emojis()
+            bio_editor = _resolver_placeholders_catalogo(
+                fields.get("bio", "").strip(), mapa_emojis)
+            if _estimar_tamanho_bio(bio_editor) > BIO_MAX:
+                _falhar_editor(
+                    f"Bio passou do limite: fica com cerca de "
+                    f"{_estimar_tamanho_bio(bio_editor)} de {BIO_MAX} "
+                    "caracteres (emoji personalizado conta o código "
+                    "inteiro). Apaga um pedaço e salva de novo.")
+                return
+            atividade_editor = fields.get("atividade", "").strip()
+            emoji_status = fields.get("emoji_status", "").strip()
+            tokens_emoji = sorted(
+                list(_RE_CODIGO_EMOJI.finditer(atividade_editor)) +
+                list(_RE_PLACEHOLDER_EMOJI.finditer(atividade_editor)),
+                key=lambda m: m.start())
+            if len(tokens_emoji) > 1:
+                _falhar_editor(
+                    "No status só cabe 1 emoji personalizado (o que "
+                    "aparece do lado do texto). Deixa só um :nome: no "
+                    "texto de atividade; os outros podem ir na bio.")
+                return
+            if tokens_emoji:
+                token = tokens_emoji[0]
+                bruto = token.group(0)
+                if bruto.startswith(":"):
+                    emoji_status = mapa_emojis.get(
+                        _norm_nome_emoji(bruto.strip(":")), bruto)
+                else:
+                    emoji_status = bruto
+                atividade_editor = " ".join((
+                    atividade_editor[:token.start()] + " " +
+                    atividade_editor[token.end():]).split())
+            if len(atividade_editor) > 128:
+                _falhar_editor(
+                    f"Texto de atividade passou do limite: "
+                    f"{len(atividade_editor)} de 128 caracteres. "
+                    "Encurta um pouco e salva de novo.")
+                return
+            m_placeholder = _re_perfil.fullmatch(
+                r":([A-Za-z0-9_]{2,32}):", emoji_status)
+            if m_placeholder:
+                emoji_status = mapa_emojis.get(
+                    _norm_nome_emoji(m_placeholder.group(1)),
+                    emoji_status)
+            elif emoji_status.startswith("<") and not _re_perfil.fullmatch(
+                    r"<a?:[A-Za-z0-9_]{2,32}:\d+>", emoji_status):
+                _falhar_editor(
+                    "Emoji do status inválido: digita um emoji comum "
+                    "(tipo 😈), um :nome: (tipo :pepe:) ou toca num "
+                    "emoji da fileira.")
+                return
+            elif emoji_status.startswith(":"):
+                _falhar_editor(
+                    "Emoji do status inválido: usa :nome: com nome de "
+                    "emoji, tipo :pepe:, ou um emoji comum.")
+                return
 
             for campo, chave in (("foto", "foto"), ("banner", "banner")):
                 filename, mime, data = files.get(campo, ("", "", b""))
@@ -1996,10 +2527,10 @@ class Handler(BaseHTTPRequestHandler):
 
             cfg["perfil"]["nome"] = fields.get("nome", "").strip()[:32] or cfg["perfil"]["nome"]
             cfg["perfil"]["nome_exibicao"] = fields.get("nome_exibicao", "").strip()[:32]
-            cfg["perfil"]["bio"] = fields.get("bio", "").strip()[:BIO_MAX]
+            cfg["perfil"]["bio"] = bio_editor
             status = fields.get("status", "dnd")
             cfg["perfil"]["status"] = status if status in dict(STATUS_OPTIONS) else "dnd"
-            cfg["perfil"]["atividade"] = fields.get("atividade", "").strip()[:128]
+            cfg["perfil"]["atividade"] = atividade_editor
             cfg["perfil"]["emoji_status"] = emoji_status[:100]
             cfg["perfil"]["stream_url"] = fields.get("stream_url", "").strip()[:200]
             cfg["perfil"]["stream_texto"] = fields.get("stream_texto", "").strip()[:128]
@@ -2183,6 +2714,11 @@ class Handler(BaseHTTPRequestHandler):
                                  if pedir_teste else
                                  "Salvo! Ela pega em poucos segundos 🖤"),
                     "versao": VERSAO_SITE,
+                    "perfil": {
+                        "bio": cfg["perfil"]["bio"],
+                        "atividade": cfg["perfil"]["atividade"],
+                        "emoji_status": cfg["perfil"]["emoji_status"],
+                    },
                 })
             return self.redirect(f"/?{'teste' if pedir_teste else 'salvo'}=1&aba={aba_volta}&pos={pos_volta}")
         return self.send_html(page("404", '<div class="msg err">Página não encontrada.</div>'), 404)
