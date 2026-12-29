@@ -421,6 +421,7 @@ def dashboard_page(cfg, msg="", erro=""):
           <label>Canal do teste (ID ou nome do canal)</label>
           <input type="text" name="bv_teste_canal" id="f-bv-teste-canal" value="{esc(teste_canal)}" placeholder="ex.: bem-vindos">
           <div class="hint">Ela manda a mensagem de boas-vindas de verdade nesse canal, usando você como membro de exemplo. Funciona mesmo com as boas-vindas desligadas.</div>
+          <input type="hidden" name="acao" id="f-acao" value="">
           <button class="btn teste" type="submit" name="acao" value="teste" id="btn-teste">🧪 Enviar teste no servidor</button>
           <div class="hint">Ao apertar, ele salva tudo como está na tela e pede o teste — ela manda em poucos segundos.</div>
         </div>
@@ -476,12 +477,16 @@ def dashboard_page(cfg, msg="", erro=""):
         window.scrollTo({{top:0,behavior:"smooth"}});
       }});
     }});
+    $("btn-teste").addEventListener("click",function(){{$("f-acao").value="teste"}});
+    $("btn-salvar").addEventListener("click",function(){{$("f-acao").value=""}});
     $("form").addEventListener("submit",function(e){{
-      if(e.submitter&&e.submitter.id==="btn-teste"){{
-        e.submitter.textContent="Pedindo teste…"; e.submitter.disabled=true;
-      }}else{{
-        var btn=$("btn-salvar"); btn.textContent="Salvando…"; btn.disabled=true;
-      }}
+      var teste = $("f-acao").value==="teste";
+      var btn = teste ? $("btn-teste") : $("btn-salvar");
+      btn.textContent = teste ? "Pedindo teste…" : "Salvando…";
+      // Desabilitar o botão que enviou DURANTE o submit faz alguns navegadores
+      // descartarem o valor dele (acao=teste sumia e virava salvamento normal).
+      // Por isso o campo escondido f-acao carrega a ação e o disable é adiado.
+      setTimeout(function(){{btn.disabled=true}},50);
     }});
     var toast=$("toast"); if(toast) setTimeout(function(){{toast.style.display="none"}},5000);
     atualizar();
