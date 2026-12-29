@@ -28,7 +28,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-salvar-leve-v7"
+VERSAO_SITE = "2026-12-29-rascunho-v8"
 
 DEFAULT_CONFIG = {
     "perfil": {
@@ -375,6 +375,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     <div class="sub">configuração dela, do seu jeito</div>
     {notice}{toast}
     <form method="post" action="/salvar" enctype="multipart/form-data" id="form">
+      <div class="msg ok" id="rascunho-aviso" style="display:none">📝 Rascunho restaurado — continua de onde você parou. Aperta Salvar pra valer.</div>
       <input type="hidden" name="aba_atual" id="f-aba" value="{aba}">
       <input type="hidden" name="posicao" id="f-pos" value="{pos}">
       <nav class="tabs" id="tabs">
@@ -777,6 +778,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             ["f-foto","f-banner","f-bv-cartao-fundo"].forEach(function(id){{
               var inp=$(id); if(inp) inp.value="";
             }});
+            limparRascunho();
+            $("rascunho-aviso").style.display="none";
             mostrarToast(res.d.mensagem || (teste ?
               "Teste pedido! Ela manda em poucos segundos 🖤" :
               "Salvo! Ela pega em poucos segundos 🖤"));
@@ -801,6 +804,59 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           acaoAtual=""; $("f-acao").value="";
         }});
     }});
+    // Rascunho local: o celular pode matar a aba em segundo plano e
+    // recarregar a pagina. Guarda o que ele digitou e restaura ao voltar.
+    var RASCUNHO_KEY="clair-rascunho-v1", rascunhoTimer=null;
+    function camposRascunho(){{
+      return Array.prototype.slice.call(
+        document.querySelectorAll("#form input, #form textarea, #form select"))
+        .filter(function(el){{return el.name && el.type!=="file" && el.type!=="hidden"}});
+    }}
+    function salvarRascunho(){{
+      try{{
+        var dados={{aba:$("f-aba").value, campos:{{}}}};
+        camposRascunho().forEach(function(el){{
+          dados.campos[el.name]=(el.type==="checkbox")?el.checked:el.value;
+        }});
+        localStorage.setItem(RASCUNHO_KEY, JSON.stringify(dados));
+      }}catch(e){{}}
+    }}
+    function agendarRascunho(){{
+      if(rascunhoTimer) clearTimeout(rascunhoTimer);
+      rascunhoTimer=setTimeout(salvarRascunho, 400);
+    }}
+    function limparRascunho(){{try{{localStorage.removeItem(RASCUNHO_KEY)}}catch(e){{}}}}
+    (function restaurarRascunho(){{
+      var bruto=null;
+      try{{bruto=localStorage.getItem(RASCUNHO_KEY)}}catch(e){{}}
+      if(!bruto) return;
+      var dados=null; try{{dados=JSON.parse(bruto)}}catch(e){{}}
+      if(!dados || !dados.campos) return;
+      var mudou=false;
+      camposRascunho().forEach(function(el){{
+        if(!(el.name in dados.campos)) return;
+        var v=dados.campos[el.name];
+        if(el.type==="checkbox"){{if(el.checked!==!!v){{el.checked=!!v;mudou=true}}}}
+        else if(el.value!==v){{el.value=v;mudou=true}}
+      }});
+      if(dados.aba && $("aba-"+dados.aba)){{
+        document.querySelectorAll("#tabs button").forEach(function(x){{
+          x.classList.toggle("ativa", x.dataset.aba===dados.aba);
+        }});
+        document.querySelectorAll("section.card").forEach(function(x){{x.classList.remove("visivel")}});
+        $("aba-"+dados.aba).classList.add("visivel");
+        $("f-aba").value=dados.aba;
+      }}
+      if(mudou) $("rascunho-aviso").style.display="block";
+    }})();
+    document.querySelectorAll("#form input, #form textarea, #form select").forEach(function(el){{
+      el.addEventListener("input",agendarRascunho);
+      el.addEventListener("change",agendarRascunho);
+    }});
+    document.addEventListener("visibilitychange",function(){{
+      if(document.hidden) salvarRascunho();
+    }});
+    window.addEventListener("pagehide",salvarRascunho);
     var toast=$("toast");
     if(toast && toast.textContent) setTimeout(function(){{toast.style.display="none"}},5000);
     atualizar();
