@@ -1067,6 +1067,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             ["f-foto","f-banner","f-bv-cartao-fundo"].forEach(function(id){{
               var inp=$(id); if(inp) inp.value="";
             }});
+            ["editor-foto","editor-banner"].forEach(function(id){{
+              var ed=$(id); if(ed) ed.style.display="none";
+            }});
             limparRascunho();
             $("rascunho-aviso").style.display="none";
             mostrarToast(res.d.mensagem || (teste ?
