@@ -65,6 +65,7 @@ DEFAULT_CONFIG = {
         "mostrar_foto": True,
         "dm_ligado": False,
         "dm_mensagem": "Oi, {membro}! Bem-vindo(a) ao {servidor} 🖤",
+        "teste": {"id": 0, "canal": "", "quando": ""},
     },
     "atualizado_em": "",
 }
@@ -188,6 +189,8 @@ section.card{display:none}section.card.visivel{display:block}
 .pact{color:#b5bac1;font-size:.88rem;margin-top:2px;min-height:1.1em}
 .pbio{white-space:pre-wrap;font-size:.9rem;margin-top:10px;line-height:1.4;word-wrap:break-word}
 .off-note{color:#ffb3ba;font-size:.85rem;margin-top:8px;display:none}
+.testbox{margin-top:22px;border:1px dashed #7d1a28;border-radius:12px;padding:16px;background:rgba(61,10,16,.35)}
+.btn.teste{background:linear-gradient(180deg,#2b2d31,#1e1f22);border:1px solid #e11d2e;color:#ffb3ba;margin-top:14px}
 """
 
 STATUS_OPTIONS = [
@@ -275,7 +278,14 @@ def dashboard_page(cfg, msg="", erro=""):
 
     foto_src = f"data:{esc(p.get('foto_mime') or 'image/png')};base64,{p['foto_base64']}" if p.get("foto_base64") else ""
     banner_src = f"data:{esc(p.get('banner_mime') or 'image/png')};base64,{p['banner_base64']}" if p.get("banner_base64") else ""
-    toast = '<div class="toast" id="toast">✓ Salvo! Ela pega em até 30 segundos 🖤</div>' if msg else ""
+    toast = f'<div class="toast" id="toast">✓ {esc(msg)}</div>' if msg else ""
+    teste_cfg = bv.get("teste") or {}
+    teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
+    aba_teste = msg.startswith("Teste pedido")
+    cls_perfil_btn = "" if aba_teste else ' class="ativa"'
+    cls_bv_btn = ' class="ativa"' if aba_teste else ""
+    cls_perfil_sec = "card" if aba_teste else "card visivel"
+    cls_bv_sec = "card visivel" if aba_teste else "card"
     body = f"""
     <div class="eyes">● ●</div>
     <h1>CLAIR</h1>
@@ -283,14 +293,14 @@ def dashboard_page(cfg, msg="", erro=""):
     {notice}{toast}
     <form method="post" action="/salvar" enctype="multipart/form-data" id="form">
       <nav class="tabs" id="tabs">
-        <button type="button" data-aba="perfil" class="ativa">👤 Perfil</button>
+        <button type="button" data-aba="perfil"{cls_perfil_btn}>👤 Perfil</button>
         <button type="button" data-aba="funcoes">⚙️ Funções</button>
-        <button type="button" data-aba="bemvindos">👋 Bem-vindos</button>
+        <button type="button" data-aba="bemvindos"{cls_bv_btn}>👋 Bem-vindos</button>
         <button type="button" data-aba="autorizados">💬 Quem pode falar</button>
         <button type="button" data-aba="moderacao">🛡️ Moderação</button>
       </nav>
 
-      <section class="card visivel" id="aba-perfil"><h2>Perfil</h2>
+      <section class="{cls_perfil_sec}" id="aba-perfil"><h2>Perfil</h2>
         <div class="prev-label">Prévia — como fica no Discord</div>
         <div class="pcard">
           <div class="pbanner" id="pv-banner"></div>
@@ -349,7 +359,7 @@ def dashboard_page(cfg, msg="", erro=""):
         <div class="hint">Na vez que você escolher, ela bane a pessoa de vez.</div>
       </section>
 
-      <section class="card" id="aba-bemvindos"><h2>Bem-vindos</h2>
+      <section class="{cls_bv_sec}" id="aba-bemvindos"><h2>Bem-vindos</h2>
         <div class="row"><span>Boas-vindas ligadas<small>Quando alguém novo entrar no servidor</small></span>
           <label class="switch"><input type="checkbox" name="bv_ligado" id="f-bv-ligado"{" checked" if bv.get('ligado') else ""}>
           <span class="slider"></span></label></div>
@@ -406,10 +416,18 @@ def dashboard_page(cfg, msg="", erro=""):
             </div>
           </div>
         </div>
+        <div class="testbox">
+          <div class="prev-label" style="margin-top:0">🧪 Testar no servidor</div>
+          <label>Canal do teste (ID ou nome do canal)</label>
+          <input type="text" name="bv_teste_canal" id="f-bv-teste-canal" value="{esc(teste_canal)}" placeholder="ex.: bem-vindos">
+          <div class="hint">Ela manda a mensagem de boas-vindas de verdade nesse canal, usando você como membro de exemplo. Funciona mesmo com as boas-vindas desligadas.</div>
+          <button class="btn teste" type="submit" name="acao" value="teste" id="btn-teste">🧪 Enviar teste no servidor</button>
+          <div class="hint">Ao apertar, ele salva tudo como está na tela e pede o teste — ela manda em poucos segundos.</div>
+        </div>
       </section>
 
       <div class="hint" style="text-align:center;margin-top:16px">
-        Depois de salvar, ela pega as mudanças sozinha em até 30 segundos.
+        Depois de salvar, ela pega as mudanças sozinha em poucos segundos.
         <br><a href="/sair">Sair</a></div>
       <div class="savebar"><button class="btn" type="submit" id="btn-salvar">💾 Salvar</button></div>
     </form>
@@ -458,8 +476,12 @@ def dashboard_page(cfg, msg="", erro=""):
         window.scrollTo({{top:0,behavior:"smooth"}});
       }});
     }});
-    $("form").addEventListener("submit",function(){{
-      var btn=$("btn-salvar"); btn.textContent="Salvando…"; btn.disabled=true;
+    $("form").addEventListener("submit",function(e){{
+      if(e.submitter&&e.submitter.id==="btn-teste"){{
+        e.submitter.textContent="Pedindo teste…"; e.submitter.disabled=true;
+      }}else{{
+        var btn=$("btn-salvar"); btn.textContent="Salvando…"; btn.disabled=true;
+      }}
     }});
     var toast=$("toast"); if(toast) setTimeout(function(){{toast.style.display="none"}},5000);
     atualizar();
@@ -573,7 +595,12 @@ class Handler(BaseHTTPRequestHandler):
             if not self.logged_in():
                 return self.send_html(login_page())
             query = parse_qs(urlparse(self.path).query)
-            msg = "Salvo! Ela pega as mudanças em poucos minutos. 🖤" if "salvo" in query else ""
+            if "teste" in query:
+                msg = "Teste pedido! Ela manda em poucos segundos 🖤"
+            elif "salvo" in query:
+                msg = "Salvo! Ela pega em poucos segundos 🖤"
+            else:
+                msg = ""
             return self.send_html(dashboard_page(load_config(), msg=msg))
         return self.send_html(page("404", '<div class="msg err">Página não encontrada.</div>'), 404)
 
@@ -650,8 +677,24 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 pass
 
+            import datetime as _dt
             import re as _re
             cor = fields.get("bv_cor", "#e11d2e").strip()
+            teste_anterior = (cfg.get("bem_vindos") or {}).get("teste") or {}
+            pedir_teste = fields.get("acao") == "teste"
+            if pedir_teste:
+                try:
+                    novo_id = int(teste_anterior.get("id") or 0) + 1
+                except (TypeError, ValueError):
+                    novo_id = 1
+                teste = {
+                    "id": novo_id,
+                    "canal": (fields.get("bv_teste_canal", "").strip()
+                              or fields.get("bv_canal", "").strip())[:100],
+                    "quando": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+                }
+            else:
+                teste = teste_anterior
             cfg["bem_vindos"] = {
                 "ligado": "bv_ligado" in fields,
                 "canal": fields.get("bv_canal", "").strip()[:100],
@@ -662,10 +705,11 @@ class Handler(BaseHTTPRequestHandler):
                 "mostrar_foto": "bv_foto" in fields,
                 "dm_ligado": "bv_dm_ligado" in fields,
                 "dm_mensagem": fields.get("bv_dm_mensagem", "").strip()[:2000],
+                "teste": teste,
             }
 
             save_config(cfg)
-            return self.redirect("/?salvo=1")
+            return self.redirect("/?teste=1" if pedir_teste else "/?salvo=1")
         return self.send_html(page("404", '<div class="msg err">Página não encontrada.</div>'), 404)
 
 
