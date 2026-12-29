@@ -27,7 +27,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-bemvindos-limpo-v4"
+VERSAO_SITE = "2026-12-29-previa-compacta-v5"
 
 DEFAULT_CONFIG = {
     "perfil": {
@@ -224,19 +224,32 @@ details.bloco>summary:after{content:"▾";float:right;color:#9a8285}
 details.bloco[open]>summary:after{content:"▴"}
 details.bloco .bloco-corpo{padding:0 16px 16px}
 .bv-sticky{position:sticky;top:58px;z-index:15;background:rgba(16,12,14,.97);border:1px solid #3a2328;
-border-radius:12px;padding:8px;margin:12px 0;box-shadow:0 10px 24px rgba(0,0,0,.55)}
-.bv-sticky .prev-label{margin:2px 0 6px}
-.bv-sticky .discord{padding:8px 10px}
-.bv-sticky .discord .chan{margin-bottom:6px;font-size:.78rem}
-.bv-sticky .davatar{width:28px;height:28px;font-size:.85rem}
-.bv-sticky .dmsg{gap:8px}
-.bv-sticky .embed{padding:8px 10px;margin-top:4px}
-.bv-sticky .embed .ethumb{width:48px;height:48px;font-size:1.2rem}
-.bv-sticky .embed .edesc{font-size:.85rem}
-.bv-sticky .wcard{max-width:300px;margin:6px auto 0}
-.bv-sticky .dtexto{font-size:.85rem}
+border-radius:12px;padding:6px 8px;margin:10px 0;box-shadow:0 8px 18px rgba(0,0,0,.5);
+max-height:34vh;overflow-y:auto;overscroll-behavior:contain}
+.bv-sticky .prev-label{margin:0 0 4px;font-size:.68rem;letter-spacing:.08em}
+.selo-exemplo{background:#3d0a10;color:#ffb3ba;border:1px solid #7d1a28;border-radius:999px;padding:1px 7px;font-size:.62rem;letter-spacing:0;text-transform:none}
+.bv-sticky .discord{padding:6px 8px;border-radius:8px}
+.bv-sticky .discord .chan{margin-bottom:4px;font-size:.7rem}
+.bv-sticky .davatar{width:22px;height:22px;font-size:.7rem}
+.bv-sticky .dmsg{gap:6px}
+.bv-sticky .dname{font-size:.82rem}
+.bv-sticky .dtime{display:none}
+.bv-sticky .embed{padding:6px 8px;margin-top:3px;gap:8px}
+.bv-sticky .embed .etitle{font-size:.82rem;margin-bottom:2px}
+.bv-sticky .embed .ethumb{width:36px;height:36px;font-size:.95rem}
+.bv-sticky .embed .edesc{font-size:.76rem;line-height:1.3}
+.bv-sticky .embed .efoot{font-size:.66rem;margin-top:4px}
+.bv-sticky .wcard{max-width:196px;margin:4px auto 0;border-radius:8px;padding:3% 5%}
+.bv-sticky .wcard-cima{font-size:1.02rem}
+.bv-sticky .wcard-foto{width:42px;height:42px;font-size:1.2rem;border-width:3px}
+.bv-sticky .wcard-nome{font-size:.9rem}
+.bv-sticky .wcard-baixo{font-size:.72rem}
+.bv-sticky .dtexto{font-size:.78rem;line-height:1.3}
 #aba-bemvindos label{margin:10px 0 4px}
 #aba-bemvindos textarea{min-height:62px}
+#aba-bemvindos input,#aba-bemvindos textarea,#aba-bemvindos select,
+#aba-bemvindos details.bloco,#aba-bemvindos label{scroll-margin-top:calc(34vh + 76px)}
+#aba-bemvindos{padding-bottom:32vh}
 @media(max-width:560px){.wrap{padding:12px 10px 110px}.card{padding:14px}h1{font-size:1.5rem;margin-top:14px}
 .sub{margin-bottom:14px}.bv-sticky{top:56px}}
 """
@@ -444,14 +457,14 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         
         <label>Estilo das boas-vindas</label>
         <select name="bv_estilo" id="f-bv-estilo">
-          <option value="embed"{" selected" if bv_estilo == "embed" else ""}>Embed (caixinha colorida)</option>
-          <option value="imagem"{" selected" if bv_estilo == "imagem" else ""}>Imagem (cartão bonito)</option>
-          <option value="ambos"{" selected" if bv_estilo == "ambos" else ""}>Os dois</option>
+          <option value="imagem"{" selected" if bv_estilo == "imagem" else ""}>Só o cartão (imagem), sem embed</option>
+          <option value="embed"{" selected" if bv_estilo == "embed" else ""}>Só o embed (caixinha colorida)</option>
+          <option value="ambos"{" selected" if bv_estilo == "ambos" else ""}>Cartão + embed (os dois)</option>
         </select>
-        <div class="hint">Caixinha colorida, cartão com foto, ou os dois.</div>
+        <div class="hint">Escolhe o que ela manda. A prévia mostra só o que vai ser enviado.</div>
         <div class="bv-sticky" id="bv-sticky">
         <div id="pv-embed-wrap">
-        <div class="prev-label">👀 Prévia</div>
+        <div class="prev-label">👀 Prévia do embed <span class="selo-exemplo">exemplo</span></div>
         <div class="discord">
           <div class="chan" id="pv-canal"># bem-vindos</div>
           <div class="dmsg">
@@ -471,7 +484,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         </div>
         </div>
         <div id="pv-cartao-wrap">
-          <div class="prev-label">👀 Prévia do cartão</div>
+          <div class="prev-label">👀 Prévia do cartão <span class="selo-exemplo">exemplo — no real entra o nome de quem entrou</span></div>
           <div class="discord">
             <div class="chan" id="pv-canal-cartao"># bem-vindos</div>
             <div class="dmsg">
@@ -482,7 +495,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
                 <div class="wcard" id="pv-cartao">
                   <div class="wcard-cima" id="pv-cartao-cima"></div>
                   <div class="wcard-foto" id="pv-cartao-foto">👤</div>
-                  <div class="wcard-nome" id="pv-cartao-nome">NovoMembro</div>
+                  <div class="wcard-nome" id="pv-cartao-nome">Nome da pessoa</div>
                   <div class="wcard-baixo" id="pv-cartao-baixo"></div>
                 </div>
               </div>
@@ -490,7 +503,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           </div>
         </div>
         </div>
-        <details class="bloco" open><summary>✉️ Mensagem</summary><div class="bloco-corpo">
+        <details class="bloco" id="bloco-embed" open><summary>✉️ Embed (caixinha colorida)</summary><div class="bloco-corpo">
         <label>Título do embed</label>
         <input type="text" name="bv_titulo" id="f-bv-titulo" maxlength="256" value="{esc(bv.get('titulo',''))}">
         {chips("f-bv-titulo")}
@@ -507,10 +520,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           <label class="switch"><input type="checkbox" name="bv_foto" id="f-bv-foto"{" checked" if bv.get('mostrar_foto') else ""}>
           <span class="slider"></span></label></div>
         </div></details>
-        <details class="bloco"><summary>🖼️ Cartão de imagem</summary><div class="bloco-corpo">
+        <details class="bloco" id="bloco-cartao" open><summary>🖼️ Cartão de imagem</summary><div class="bloco-corpo">
         <label>Mensagem de texto que vai junto da imagem</label>
         <textarea name="bv_mensagem_texto" id="f-bv-mensagem-texto" maxlength="2000">{esc(bv.get('mensagem_texto',''))}</textarea>
         {chips("f-bv-mensagem-texto")}
+        <div class="hint">Deixa vazio se quiser só o cartãozinho, sem texto nenhum junto.</div>
         
         <label>Imagem de fundo do cartão</label>
         <input type="file" name="bv_cartao_fundo" id="f-bv-cartao-fundo" accept="image/*">
@@ -564,11 +578,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     <script>
     var FOTO_ATUAL = "{foto_src}", BANNER_ATUAL = "{banner_src}", CARTAO_ATUAL = "{cartao_src}";
     function $(id){{return document.getElementById(id)}}
-    function vars(t){{return (t||"").split("{{membro}}").join('<span class="mention">@NovoMembro</span>')
+    function vars(t){{return (t||"").split("{{membro}}").join('<span class="mention">@NomeDaPessoa</span>')
       .split("{{servidor}}").join("My World Maiden").split("{{quantidade}}").join("42")
       .split("{{convidado_por}}").join('<span class="mention">@Gabriel</span>')
       .split("{{convites}}").join("7").split("{{hora}}").join("14:32")}}
-    function varsCartao(t){{return (t||"").split("{{membro}}").join("NovoMembro")
+    function varsCartao(t){{return (t||"").split("{{membro}}").join("Nome da pessoa")
       .split("{{servidor}}").join("My World Maiden").split("{{quantidade}}").join("42")
       .split("{{convidado_por}}").join("@Gabriel")
       .split("{{convites}}").join("7").split("{{hora}}").join("14:32")}}
@@ -595,8 +609,12 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       var estilo=$("f-bv-estilo").value;
       $("pv-embed-wrap").style.display=(estilo==="embed"||estilo==="ambos")?"block":"none";
       $("pv-cartao-wrap").style.display=(estilo==="imagem"||estilo==="ambos")?"block":"none";
+      $("bloco-embed").style.display=(estilo==="embed"||estilo==="ambos")?"block":"none";
+      $("bloco-cartao").style.display=(estilo==="imagem"||estilo==="ambos")?"block":"none";
       $("pv-canal-cartao").textContent="# "+($("f-bv-canal").value||"bem-vindos");
-      $("pv-texto-imagem").innerHTML=vars(escHtml($("f-bv-mensagem-texto").value));
+      var textoImg=$("f-bv-mensagem-texto").value;
+      $("pv-texto-imagem").innerHTML=vars(escHtml(textoImg));
+      $("pv-texto-imagem").style.display=textoImg.trim()?"block":"none";
       $("pv-cartao").style.backgroundImage=cartaoSrc?("url("+cartaoSrc+")"):"";
       var corCartao=$("f-bv-cartao-cor").value||"#ffffff";
       $("pv-cartao-cima").textContent=varsCartao($("f-bv-cartao-cima").value);
@@ -667,14 +685,42 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       var btn = teste ? $("btn-teste") : $("btn-salvar");
       var outro = teste ? $("btn-salvar") : $("btn-teste");
       var textoOriginal = btn.textContent;
-      var fd = new FormData($("form"));
-      fd.set("acao", teste ? "teste" : "");
-      fd.set("aba_atual", $("f-aba").value);
+      // Mesmo id nas tentativas: se a 1ª chegou no site mas a resposta se
+      // perdeu, a 2ª não pede o teste de novo (o servidor reconhece o id).
+      var pedidoId = Date.now().toString(36) + Math.random().toString(36).slice(2,10);
       btn.disabled=true; outro.disabled=true;
       btn.textContent = teste ? "Pedindo teste…" : "Salvando…";
-      fetch("/salvar",{{method:"POST",body:fd,credentials:"same-origin",
-                        headers:{{"X-Clair-Fetch":"1"}}}})
-        .then(function(r){{return r.json().then(function(d){{return {{ok:r.ok,d:d}}}})}})
+      function tentar(vez){{
+        var fd = new FormData($("form"));
+        fd.set("acao", teste ? "teste" : "");
+        fd.set("aba_atual", $("f-aba").value);
+        fd.set("pedido_id", pedidoId);
+        var opcoes = {{method:"POST",body:fd,credentials:"same-origin",
+                        headers:{{"X-Clair-Fetch":"1"}}}};
+        // Timeout generoso: o site grátis pode demorar ~1 min pra acordar.
+        var timer = null;
+        if(window.AbortController){{
+          var ctrl = new AbortController();
+          opcoes.signal = ctrl.signal;
+          timer = setTimeout(function(){{ctrl.abort()}}, 75000);
+        }}
+        return fetch("/salvar", opcoes)
+          .then(function(r){{
+            if(timer) clearTimeout(timer);
+            return r.json().then(function(d){{return {{ok:r.ok,d:d}}}});
+          }})
+          .catch(function(erro){{
+            if(timer) clearTimeout(timer);
+            // Falha de rede/timeout: tenta mais 1 vez sozinho.
+            if(vez < 2){{
+              btn.textContent = "Tentando de novo…";
+              return new Promise(function(resolve){{setTimeout(resolve, 2000)}})
+                .then(function(){{return tentar(vez + 1)}});
+            }}
+            throw erro;
+          }});
+      }}
+      tentar(1)
         .then(function(res){{
           if(res.ok && res.d && res.d.ok){{
             mostrarToast(res.d.mensagem || (teste ?
@@ -684,7 +730,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             mostrarToast((res.d && res.d.erro) || "Não consegui salvar. Tenta de novo.", true);
           }}
         }})
-        .catch(function(){{mostrarToast("Sem conexão com o site. Tenta de novo.", true)}})
+        .catch(function(){{
+          mostrarToast("Não consegui falar com o site agora — pode ser a internet " +
+            "ou o site acordando. Espera uns segundos e aperta de novo; " +
+            "o que você escreveu continua aqui.", true);
+        }})
         .then(function(){{
           btn.disabled=false; outro.disabled=false;
           btn.textContent=textoOriginal;
@@ -926,7 +976,11 @@ class Handler(BaseHTTPRequestHandler):
             estilo = fields.get("bv_estilo", "embed").strip()
             teste_anterior = bv_anterior.get("teste") or {}
             pedir_teste = fields.get("acao") == "teste"
-            if pedir_teste:
+            pedido_id = fields.get("pedido_id", "").strip()[:40]
+            if pedir_teste and pedido_id and pedido_id == teste_anterior.get("pedido_id"):
+                # Retry do navegador de um pedido que já chegou: não duplica.
+                teste = teste_anterior
+            elif pedir_teste:
                 try:
                     novo_id = int(teste_anterior.get("id") or 0) + 1
                 except (TypeError, ValueError):
@@ -936,6 +990,7 @@ class Handler(BaseHTTPRequestHandler):
                     "canal": (fields.get("bv_teste_canal", "").strip()
                               or fields.get("bv_canal", "").strip())[:100],
                     "quando": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+                    "pedido_id": pedido_id,
                 }
             else:
                 teste = teste_anterior
