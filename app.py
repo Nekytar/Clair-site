@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, urlparse
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
+EMOJIS_STATE_PATH = os.path.join(BASE_DIR, "emojis-estado.json")
 PORT = int(os.environ.get("PORT", "10000"))
 SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "")
 CLAIR_TOKEN = os.environ.get("CLAIR_TOKEN", "")
@@ -29,7 +30,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-palavra-acentos-v10"
+VERSAO_SITE = "2026-12-29-emojis-v11"
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
 
@@ -90,6 +91,11 @@ DEFAULT_CONFIG = {
         "dm_mensagem": "Oi, {membro}! Bem-vindo(a) ao {servidor} 🖤",
         "teste": {"id": 0, "canal": "", "quando": ""},
     },
+    "emojis": {
+        "canal": "comandos-bot",
+        "pedido": {"id": 0, "tipo": "", "item_id": "", "nome": "",
+                   "canal": "", "quando": "", "pedido_id": ""},
+    },
     "atualizado_em": "",
 }
 
@@ -122,6 +128,49 @@ def save_config(cfg, preservar_data=False):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False)
         os.replace(tmp, CONFIG_PATH)
+
+
+# ---------- catálogo de emojis/figurinhas (publicado pela Clair) ----------
+def load_emojis_state():
+    try:
+        with open(EMOJIS_STATE_PATH, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            return data
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    return {"emojis": [], "figurinhas": [], "atualizado_em": "",
+            "confirmacao": {}}
+
+
+def save_emojis_state(state):
+    with _lock:
+        tmp = EMOJIS_STATE_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False)
+        os.replace(tmp, EMOJIS_STATE_PATH)
+
+
+def _limpar_item_catalogo(item):
+    if not isinstance(item, dict):
+        return None
+    url = str(item.get("url") or "")
+    if not (url.startswith("https://cdn.discordapp.com/")
+            or url.startswith("https://media.discordapp.net/")):
+        return None
+    item_id = str(item.get("id") or "")
+    if not item_id.isdigit():
+        return None
+    return {
+        "id": item_id,
+        "nome": str(item.get("nome") or "")[:64],
+        "animado": bool(item.get("animado")),
+        "url": url[:300],
+        "servidor": str(item.get("servidor") or "")[:100],
+        "servidor_id": str(item.get("servidor_id") or "")[:32],
+        "codigo": str(item.get("codigo") or "")[:120],
+        "formato": str(item.get("formato") or "")[:32],
+    }
 
 
 # ---------- sessão ----------
@@ -266,6 +315,17 @@ max-height:34vh;overflow-y:auto;overscroll-behavior:contain}
 #aba-bemvindos input,#aba-bemvindos textarea,#aba-bemvindos select,
 #aba-bemvindos details.bloco,#aba-bemvindos label{scroll-margin-top:calc(34vh + 76px)}
 #aba-bemvindos{padding-bottom:32vh}
+.emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:12px}
+.emoji-item{background:#1c1418;border:1px solid #3a2328;border-radius:12px;padding:10px 6px;text-align:center}
+.emoji-item img{width:48px;height:48px;object-fit:contain}
+.emoji-item .enome{font-size:.72rem;color:#d8c3c6;word-break:break-all;margin:6px 0 2px;line-height:1.25}
+.emoji-item .eserv{font-size:.64rem;color:#9a8285;word-break:break-word}
+.emoji-item .eanim{color:#ff8291;font-size:.64rem}
+.emoji-item button{width:100%;margin-top:7px;background:#2b1418;color:#ffb3ba;border:1px solid #7d1a28;
+border-radius:8px;padding:7px 4px;font-family:inherit;font-size:.74rem;cursor:pointer}
+.emoji-item button:active{background:#8f1220;color:#fff}
+.fig-grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
+.fig-grid .emoji-item img{width:96px;height:96px}
 @media(max-width:560px){.wrap{padding:12px 10px 110px}.card{padding:14px}h1{font-size:1.5rem;margin-top:14px}
 .sub{margin-bottom:14px}.bv-sticky{top:56px}}
 """
@@ -371,9 +431,13 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         )
         return f'<div class="varchips" title="Toque para colocar na mensagem">{botoes}</div>'
     toast = (f'<div class="toast" id="toast">✓ {esc(msg)}</div>' if msg else '<div class="toast" id="toast" style="display:none"></div>')
+    emojis_cfg = cfg.get("emojis") or {}
+    emojis_canal = emojis_cfg.get("canal") or "comandos-bot"
+    emojis_estado = load_emojis_state()
+    emojis_json = json.dumps(emojis_estado, ensure_ascii=False).replace("</", "<\\/")
     teste_cfg = bv.get("teste") or {}
     teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
-    if aba not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao"):
+    if aba not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao", "emojis"):
         aba = "bemvindos" if msg.startswith("Teste pedido") else "perfil"
     try:
         pos = max(0, min(100000, int(pos)))
@@ -398,6 +462,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <button type="button" data-aba="bemvindos"{cls_btn("bemvindos")}>👋 Bem-vindos</button>
         <button type="button" data-aba="autorizados"{cls_btn("autorizados")}>💬 Quem pode falar</button>
         <button type="button" data-aba="moderacao"{cls_btn("moderacao")}>🛡️ Moderação</button>
+        <button type="button" data-aba="emojis"{cls_btn("emojis")}>😈 Emojis</button>
       </nav>
 
       <section class="{cls_sec('perfil')}" id="aba-perfil"><h2>Perfil</h2>
@@ -586,6 +651,21 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           <button class="btn teste" type="submit" name="acao" value="teste" id="btn-teste">🧪 Enviar teste no servidor</button>
           <div class="hint">Salva como está na tela e manda em poucos segundos.</div>
         </div></details>
+      </section>
+
+
+      <section class="{cls_sec('emojis')}" id="aba-emojis"><h2>Emojis e figurinhas</h2>
+        <div class="hint">Tudo que a Clair pode mandar: emojis e figurinhas dos servidores onde ela está, inclusive animados. Toca num emoji pra copiar o código, ou manda direto num canal.</div>
+        <label>Canal pra onde ela manda (nome ou ID)</label>
+        <input type="text" name="emoji_canal" id="f-emoji-canal" value="{esc(emojis_canal)}" placeholder="ex.: comandos-bot">
+        <label>Buscar</label>
+        <input type="text" id="emoji-busca" placeholder="nome do emoji ou da figurinha">
+        <button class="btn teste" type="button" id="emoji-atualizar">🔄 Atualizar lista</button>
+        <div class="hint" id="emoji-status"></div>
+        <div class="prev-label">Emojis</div>
+        <div class="emoji-grid" id="emoji-grade"></div>
+        <div class="prev-label">Figurinhas</div>
+        <div class="emoji-grid fig-grid" id="figurinha-grade"></div>
       </section>
 
       <div class="hint" style="text-align:center;margin-top:16px">
@@ -824,6 +904,96 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           acaoAtual=""; $("f-acao").value="";
         }});
     }});
+
+    // ----- Aba Emojis: grade, copiar codigo e mandar no canal -----
+    var EMOJIS_ESTADO = {emojis_json};
+    function emojiItemHtml(item, tipo){{
+      var img = /\\.json($|\\?)/.test(item.url) ? '<div style="font-size:2.4rem">🎨</div>'
+        : '<img src="'+escHtml(item.url)+'" alt="" loading="lazy">';
+      var botoes = tipo==="emoji"
+        ? '<button type="button" data-acao-emoji="copiar" data-codigo="'+escHtml(item.codigo||"")+'">📋 Copiar código</button>'
+        : "";
+      botoes += '<button type="button" data-acao-emoji="enviar" data-tipo="'+tipo+'" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'">📨 Mandar no canal</button>';
+      return '<div class="emoji-item">'+img+
+        '<div class="enome">'+escHtml(item.nome)+'</div>'+
+        (item.animado?'<div class="eanim">animado</div>':"")+
+        '<div class="eserv">'+escHtml(item.servidor||"")+'</div>'+botoes+'</div>';
+    }}
+    function renderEmojis(){{
+      var busca=($("emoji-busca").value||"").toLowerCase();
+      var emojis=(EMOJIS_ESTADO.emojis||[]).filter(function(x){{
+        return !busca || (x.nome||"").toLowerCase().indexOf(busca)>=0;}});
+      var figs=(EMOJIS_ESTADO.figurinhas||[]).filter(function(x){{
+        return !busca || (x.nome||"").toLowerCase().indexOf(busca)>=0;}});
+      $("emoji-grade").innerHTML=emojis.map(function(x){{return emojiItemHtml(x,"emoji")}}).join("");
+      $("figurinha-grade").innerHTML=figs.map(function(x){{return emojiItemHtml(x,"figurinha")}}).join("");
+      var st=$("emoji-status");
+      if(!EMOJIS_ESTADO.atualizado_em){{
+        st.textContent="A Clair ainda não mandou a lista. Espera uns segundos e toca em Atualizar lista.";
+      }}else if(!(EMOJIS_ESTADO.emojis||[]).length && !(EMOJIS_ESTADO.figurinhas||[]).length){{
+        st.innerHTML="Nenhum emoji nem figurinha nos servidores dela ainda. Pra adicionar: manda uma imagem pra ela no privado e fala <b>adiciona esse emoji</b> ou <b>adiciona essa figurinha</b>.";
+      }}else{{
+        st.textContent=(EMOJIS_ESTADO.emojis||[]).length+" emojis e "+
+          (EMOJIS_ESTADO.figurinhas||[]).length+" figurinhas que ela pode mandar.";
+      }}
+    }}
+    function atualizarEmojis(){{
+      return fetch("/api/emojis",{{credentials:"same-origin"}})
+        .then(function(r){{return r.json()}})
+        .then(function(d){{EMOJIS_ESTADO=d;renderEmojis()}})
+        .catch(function(){{}});
+    }}
+    $("emoji-busca").addEventListener("input",renderEmojis);
+    $("emoji-atualizar").addEventListener("click",function(){{
+      atualizarEmojis().then(function(){{mostrarToast("Lista atualizada 🖤")}});
+    }});
+    document.querySelectorAll("#tabs button").forEach(function(b){{
+      if(b.dataset.aba==="emojis") b.addEventListener("click",atualizarEmojis);
+    }});
+    function copiarTexto(txt){{
+      function ok(){{mostrarToast("Código copiado: "+txt)}}
+      if(navigator.clipboard && navigator.clipboard.writeText){{
+        navigator.clipboard.writeText(txt).then(ok).catch(function(){{copiarTextoFallback(txt,ok)}});
+      }}else copiarTextoFallback(txt,ok);
+    }}
+    function copiarTextoFallback(txt,ok){{
+      var ta=document.createElement("textarea"); ta.value=txt;
+      ta.style.position="fixed"; ta.style.opacity="0";
+      document.body.appendChild(ta); ta.select();
+      try{{document.execCommand("copy"); ok()}}
+      catch(e){{mostrarToast("Não consegui copiar. O código é "+txt,true)}}
+      document.body.removeChild(ta);
+    }}
+    document.getElementById("aba-emojis").addEventListener("click",function(e){{
+      var b=e.target.closest("button[data-acao-emoji]"); if(!b) return;
+      if(b.dataset.acaoEmoji==="copiar"){{copiarTexto(b.dataset.codigo); return;}}
+      var canal=($("f-emoji-canal").value||"").trim()||"comandos-bot";
+      var pedidoId=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+      b.disabled=true; var rotulo=b.textContent; b.textContent="Pedindo…";
+      fetch("/api/emojis/enviar",{{method:"POST",credentials:"same-origin",
+        headers:{{"Content-Type":"application/json"}},
+        body:JSON.stringify({{tipo:b.dataset.tipo,item_id:b.dataset.id,
+          nome:b.dataset.nome,canal:canal,pedido_id:pedidoId}})}})
+        .then(function(r){{return r.json().then(function(d){{return {{ok:r.ok,d:d}}}})}})
+        .then(function(res){{
+          if(!res.ok || !res.d.ok) throw new Error((res.d&&res.d.erro)||"Não consegui pedir.");
+          mostrarToast("Pedido! Ela manda em poucos segundos 🖤");
+          var tentativas=0;
+          var timer=setInterval(function(){{
+            tentativas++;
+            atualizarEmojis().then(function(){{
+              var c=EMOJIS_ESTADO.confirmacao||{{}};
+              if(c.id===res.d.id){{
+                clearInterval(timer);
+                mostrarToast(c.mensagem||(c.ok?"Mandado! 🖤":"Não deu pra mandar."), !c.ok);
+              }}else if(tentativas>=15) clearInterval(timer);
+            }});
+          }},2000);
+        }})
+        .catch(function(erro){{mostrarToast(erro.message||"Não consegui falar com o site.",true)}})
+        .then(function(){{b.disabled=false;b.textContent=rotulo}});
+    }});
+    renderEmojis();
     // Rascunho local: o celular pode matar a aba em segundo plano e
     // recarregar a pagina. Guarda o que ele digitou e restaura ao voltar.
     var RASCUNHO_KEY="clair-rascunho-v1", rascunhoTimer=null;
@@ -1011,6 +1181,10 @@ class Handler(BaseHTTPRequestHandler):
             if not CLAIR_TOKEN or not hmac.compare_digest(token, CLAIR_TOKEN):
                 return self.send_json({"erro": "token inválido"}, 401)
             return self.send_json(load_config())
+        if path == "/api/emojis":
+            if not self.logged_in():
+                return self.send_json({"erro": "sessão vencida"}, 401)
+            return self.send_json(load_emojis_state())
         if path.startswith("/img/"):
             if not self.logged_in():
                 return self.send_json({"erro": "sessão vencida"}, 401)
@@ -1090,6 +1264,83 @@ class Handler(BaseHTTPRequestHandler):
                     cfg[section] = values
             save_config(cfg, preservar_data=True)
             return self.send_json({"ok": True, "restaurado": True})
+        if path in ("/api/emojis/catalogo", "/api/emojis/confirmacao"):
+            # A Clair publica o que pode mandar e confirma cada envio.
+            token = self.headers.get("X-Clair-Token", "")
+            if not CLAIR_TOKEN or not hmac.compare_digest(token, CLAIR_TOKEN):
+                self.drain_body()
+                return self.send_json({"erro": "token inválido"}, 401)
+            body = self.read_body()
+            if body is None:
+                return self.send_json({"erro": "grande demais"}, 413)
+            try:
+                dados = json.loads(body.decode("utf-8"))
+            except Exception:
+                return self.send_json({"erro": "json inválido"}, 400)
+            if not isinstance(dados, dict):
+                return self.send_json({"erro": "json inválido"}, 400)
+            state = load_emojis_state()
+            if path == "/api/emojis/catalogo":
+                for chave in ("emojis", "figurinhas"):
+                    itens = []
+                    for item in (dados.get(chave) or [])[:1000]:
+                        limpo = _limpar_item_catalogo(item)
+                        if limpo:
+                            itens.append(limpo)
+                    state[chave] = itens
+                import datetime as _dt
+                state["atualizado_em"] = _dt.datetime.now(
+                    _dt.timezone.utc).isoformat()
+            else:
+                state["confirmacao"] = {
+                    "id": dados.get("id"),
+                    "ok": bool(dados.get("ok")),
+                    "mensagem": str(dados.get("mensagem") or "")[:300],
+                }
+            save_emojis_state(state)
+            return self.send_json({"ok": True})
+        if path == "/api/emojis/enviar":
+            # Dono pede pra Clair mandar um emoji/figurinha num canal.
+            # O pedido vai pela config, que ela lê a cada 5 segundos.
+            if not self.logged_in():
+                self.drain_body()
+                return self.send_json(
+                    {"ok": False, "erro": "Sessão vencida. Recarrega a página e entra de novo."}, 401)
+            body = self.read_body()
+            if body is None:
+                return self.send_json({"ok": False, "erro": "Pedido grande demais."}, 413)
+            try:
+                dados = json.loads(body.decode("utf-8"))
+            except Exception:
+                return self.send_json({"ok": False, "erro": "Pedido inválido."}, 400)
+            tipo = str(dados.get("tipo") or "")
+            item_id = str(dados.get("item_id") or "")
+            if tipo not in ("emoji", "figurinha") or not item_id.isdigit():
+                return self.send_json({"ok": False, "erro": "Item inválido."}, 400)
+            cfg = load_config()
+            emojis_cfg = cfg.get("emojis") or {}
+            anterior = emojis_cfg.get("pedido") or {}
+            pedido_id = str(dados.get("pedido_id") or "")[:40]
+            if pedido_id and pedido_id == anterior.get("pedido_id"):
+                return self.send_json({"ok": True, "id": anterior.get("id")})
+            try:
+                novo_id = int(anterior.get("id") or 0) + 1
+            except (TypeError, ValueError):
+                novo_id = 1
+            import datetime as _dt
+            canal = (str(dados.get("canal") or "").strip() or "comandos-bot")[:100]
+            cfg["emojis"] = {
+                "canal": canal,
+                "pedido": {
+                    "id": novo_id, "tipo": tipo, "item_id": item_id,
+                    "nome": str(dados.get("nome") or "")[:64],
+                    "canal": canal,
+                    "quando": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+                    "pedido_id": pedido_id,
+                },
+            }
+            save_config(cfg)
+            return self.send_json({"ok": True, "id": novo_id})
         if path == "/login":
             body = self.read_body()
             if body is None:
@@ -1249,9 +1500,17 @@ class Handler(BaseHTTPRequestHandler):
                 "teste": teste,
             }
 
+            emojis_anterior = cfg.get("emojis") or {}
+            cfg["emojis"] = {
+                "canal": (fields.get("emoji_canal", "").strip()
+                          or emojis_anterior.get("canal") or "comandos-bot")[:100],
+                "pedido": emojis_anterior.get("pedido") or
+                          {"id": 0, "tipo": "", "item_id": "", "nome": "",
+                           "canal": "", "quando": "", "pedido_id": ""},
+            }
             save_config(cfg)
             aba_volta = fields.get("aba_atual", "perfil")
-            if aba_volta not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao"):
+            if aba_volta not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao", "emojis"):
                 aba_volta = "bemvindos" if pedir_teste else "perfil"
             try:
                 pos_volta = max(0, min(100000, int(fields.get("posicao") or 0)))
