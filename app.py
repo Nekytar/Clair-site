@@ -32,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-enter-busca-v16"
+VERSAO_SITE = "2026-12-29-cartao-ajustes-v17"
 BIO_MAX = 190  # limite da bio dela no site/Discord
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
@@ -94,6 +94,13 @@ DEFAULT_CONFIG = {
         "cartao_texto_cima": "bem vindo",
         "cartao_texto_baixo": "Uma pessoinha acabou de entrar",
         "cartao_cor_texto": "#ffffff",
+        "cartao_tamanho": "padrao",
+        "cartao_foto_posicao": "esquerda",
+        "cartao_foto_tamanho": 60,
+        "cartao_foto_formato": "circulo",
+        "cartao_borda_ligada": True,
+        "cartao_borda_cor": "#e11d2e",
+        "cartao_borda_grossura": 8,
         "dm_ligado": False,
         "dm_mensagem": "Oi, {membro}! Bem-vindo(a) ao {servidor} 🖤",
         "teste": {"id": 0, "canal": "", "quando": ""},
@@ -335,14 +342,17 @@ section.card{display:none}section.card.visivel{display:block}
 .btn.teste{background:linear-gradient(180deg,#2b2d31,#1e1f22);border:1px solid #e11d2e;color:#ffb3ba;margin-top:14px}
 .wcard{position:relative;aspect-ratio:2/1;width:100%;max-width:560px;border-radius:12px;overflow:hidden;margin-top:8px;
 background:linear-gradient(135deg,#16060a 0%,#3d0a10 45%,#8f1220 100%);background-size:cover;background-position:center;
-display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2%;text-align:center;
+display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:5%;text-align:left;
 font-family:'Segoe UI',Helvetica,Arial,sans-serif;padding:4% 6%;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .wcard:before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.28)}
 .wcard>*{position:relative;z-index:1;text-shadow:0 2px 10px rgba(0,0,0,.75);max-width:100%}
+.wcard-textos{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .wcard-cima{font-size:clamp(1.5rem,6vw,2.6rem);font-weight:800;line-height:1.05;word-wrap:break-word}
-.wcard-foto{width:clamp(64px,16vw,104px);height:clamp(64px,16vw,104px);border-radius:50%;border:4px solid #fff;
+.wcard-foto{width:clamp(64px,16vw,104px);height:clamp(64px,16vw,104px);border-radius:50%;border:3px solid #e11d2e;
 background:#5865f2;display:flex;align-items:center;justify-content:center;font-size:clamp(1.8rem,5vw,2.8rem);
-box-shadow:0 6px 22px rgba(0,0,0,.55);flex:none}
+box-shadow:0 6px 22px rgba(0,0,0,.55);flex:none;box-sizing:border-box}
+#aba-bemvindos input[type=range]{width:100%;accent-color:#e11d2e;height:36px}
+.ajuste-valor{color:#ffb3ba;font-size:.85rem}
 .wcard-nome{font-size:clamp(1.15rem,4vw,1.7rem);font-weight:700;line-height:1.1;word-wrap:break-word}
 .wcard-baixo{font-size:clamp(.85rem,2.8vw,1.1rem);line-height:1.2;word-wrap:break-word}
 .dtexto{white-space:pre-wrap;word-wrap:break-word;font-size:.95rem;line-height:1.4;margin-top:2px}
@@ -495,6 +505,51 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     bv_cor_texto = bv.get("cartao_cor_texto") or "#ffffff"
     if not (isinstance(bv_cor_texto, str) and len(bv_cor_texto) == 7 and bv_cor_texto.startswith("#")):
         bv_cor_texto = "#ffffff"
+    # Ajustes do cartão (tamanho, foto e borda), com padrões de sempre.
+    def _bv_opcao(valor, opcoes, padrao):
+        return valor if valor in opcoes else padrao
+    def _bv_numero(valor, padrao, minimo, maximo):
+        try:
+            return max(minimo, min(maximo, int(round(float(valor)))))
+        except (TypeError, ValueError):
+            return padrao
+    bv_cartao_tamanho = _bv_opcao(
+        bv.get("cartao_tamanho"),
+        ("padrao", "grande", "quadrado", "alto"), "padrao")
+    bv_foto_posicao = _bv_opcao(
+        bv.get("cartao_foto_posicao"),
+        ("esquerda", "centro", "direita"), "esquerda")
+    bv_foto_formato = _bv_opcao(
+        bv.get("cartao_foto_formato"),
+        ("circulo", "quadrado", "arredondado"), "circulo")
+    bv_foto_tamanho = _bv_numero(bv.get("cartao_foto_tamanho"), 60, 30, 90)
+    bv_borda_ligada = bv.get("cartao_borda_ligada")
+    bv_borda_ligada = True if bv_borda_ligada is None else bool(bv_borda_ligada)
+    bv_borda_cor = bv.get("cartao_borda_cor") or "#e11d2e"
+    if not (isinstance(bv_borda_cor, str) and len(bv_borda_cor) == 7
+            and bv_borda_cor.startswith("#")):
+        bv_borda_cor = "#e11d2e"
+    bv_borda_grossura = _bv_numero(bv.get("cartao_borda_grossura"), 8, 0, 24)
+    def _bv_select_opts(atual, opcoes):
+        return "".join(
+            f'<option value="{v}"{" selected" if atual == v else ""}>{rotulo}</option>'
+            for v, rotulo in opcoes)
+    bv_tamanho_opts = _bv_select_opts(bv_cartao_tamanho, (
+        ("padrao", "Largo — 1000×500 (o de sempre)"),
+        ("grande", "Grande — 1200×600"),
+        ("quadrado", "Quadrado — 900×900"),
+        ("alto", "Alto — 800×1000"),
+    ))
+    bv_posicao_opts = _bv_select_opts(bv_foto_posicao, (
+        ("esquerda", "⬅️ Esquerda"),
+        ("centro", "⏺️ Centro (foto em cima, textos embaixo)"),
+        ("direita", "➡️ Direita"),
+    ))
+    bv_formato_opts = _bv_select_opts(bv_foto_formato, (
+        ("circulo", "⭕ Círculo (redonda)"),
+        ("arredondado", "🔲 Quadrado arredondado"),
+        ("quadrado", "⬛ Quadrado"),
+    ))
     var_chips = [
         ("＋ Quem entrou", "{membro}"),
         ("＋ Quem convidou", "{convidado_por}"),
@@ -683,10 +738,12 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
                 <span class="dname" id="pv-cartao-dnome">Clair</span><span class="appbadge">APP</span><span class="dtime">hoje às 14:32</span>
                 <div class="dtexto" id="pv-texto-imagem"></div>
                 <div class="wcard" id="pv-cartao">
-                  <div class="wcard-cima" id="pv-cartao-cima"></div>
                   <div class="wcard-foto" id="pv-cartao-foto">👤</div>
-                  <div class="wcard-nome" id="pv-cartao-nome">Nome da pessoa</div>
-                  <div class="wcard-baixo" id="pv-cartao-baixo"></div>
+                  <div class="wcard-textos" id="pv-cartao-textos">
+                    <div class="wcard-cima" id="pv-cartao-cima"></div>
+                    <div class="wcard-nome" id="pv-cartao-nome">Nome da pessoa</div>
+                    <div class="wcard-baixo" id="pv-cartao-baixo"></div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -728,7 +785,23 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         
         <label>Cor do texto do cartão</label>
         <input type="color" name="bv_cartao_cor_texto" id="f-bv-cartao-cor" value="{esc(bv_cor_texto)}" style="height:48px;padding:4px">
-        
+        <label>Tamanho do cartão</label>
+        <select name="bv_cartao_tamanho" id="f-bv-cartao-tamanho">{bv_tamanho_opts}</select>
+        <label>Posição da foto de quem entra</label>
+        <select name="bv_cartao_foto_posicao" id="f-bv-foto-posicao">{bv_posicao_opts}</select>
+        <label>Formato da foto</label>
+        <select name="bv_cartao_foto_formato" id="f-bv-foto-formato">{bv_formato_opts}</select>
+        <label>Tamanho da foto <span class="ajuste-valor" id="val-foto-tamanho"></span></label>
+        <input type="range" name="bv_cartao_foto_tamanho" id="f-bv-foto-tamanho" min="30" max="90" step="1" value="{bv_foto_tamanho}">
+        <div class="row"><span>Borda na foto<small>Contorno colorido em volta da foto de quem entra</small></span>
+          <label class="switch"><input type="checkbox" name="bv_cartao_borda_ligada" id="f-bv-borda-ligada"{" checked" if bv_borda_ligada else ""}>
+          <span class="slider"></span></label></div>
+        <div id="bv-borda-ajustes">
+        <label>Cor da borda</label>
+        <input type="color" name="bv_cartao_borda_cor" id="f-bv-borda-cor" value="{esc(bv_borda_cor)}" style="height:48px;padding:4px">
+        <label>Grossura da borda <span class="ajuste-valor" id="val-borda-grossura"></span></label>
+        <input type="range" name="bv_cartao_borda_grossura" id="f-bv-borda-grossura" min="0" max="24" step="1" value="{bv_borda_grossura}">
+        </div>
         </div></details>
         <details class="bloco"><summary>💌 Privado</summary><div class="bloco-corpo">
         <div class="row" style="margin-top:14px"><span>Mensagem no privado<small>Ela manda boas-vindas no privado do membro novo</small></span>
@@ -869,6 +942,49 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       $("pv-cartao-cima").style.color=corCartao;
       $("pv-cartao-nome").style.color=corCartao;
       $("pv-cartao-baixo").style.color=corCartao;
+      // Ajustes do cartão na prévia: tamanho, posição/formato/tamanho da
+      // foto e borda, do mesmo jeito que ela gera de verdade.
+      var TAMANHOS={{"padrao":[1000,500],"grande":[1200,600],
+                    "quadrado":[900,900],"alto":[800,1000]}};
+      var tam=TAMANHOS[$("f-bv-cartao-tamanho").value]||TAMANHOS.padrao;
+      var proporcao=tam[0]/tam[1];
+      var cartao=$("pv-cartao");
+      cartao.style.aspectRatio=tam[0]+" / "+tam[1];
+      var largCartao=Math.min(196,Math.round(150*proporcao));
+      cartao.style.width=largCartao+"px";
+      cartao.style.marginLeft="auto"; cartao.style.marginRight="auto";
+      var posicao=$("f-bv-foto-posicao").value;
+      if(posicao==="centro"){{
+        cartao.style.flexDirection="column";
+        cartao.style.textAlign="center";
+        cartao.style.justifyContent="center";
+        $("pv-cartao-textos").style.alignItems="center";
+      }}else{{
+        cartao.style.flexDirection=(posicao==="direita")?"row-reverse":"row";
+        cartao.style.textAlign="left";
+        cartao.style.justifyContent="flex-start";
+        $("pv-cartao-textos").style.alignItems="flex-start";
+      }}
+      var fotoPct=parseInt($("f-bv-foto-tamanho").value,10)||60;
+      $("val-foto-tamanho").textContent="— "+fotoPct+"% da altura do cartão";
+      var altCartao=largCartao/proporcao;
+      var fotoPx=Math.max(24,Math.round(altCartao*fotoPct/100));
+      var fotoEl=$("pv-cartao-foto");
+      fotoEl.style.width=fotoPx+"px"; fotoEl.style.height=fotoPx+"px";
+      fotoEl.style.fontSize=Math.max(14,Math.round(fotoPx*0.45))+"px";
+      var formato=$("f-bv-foto-formato").value;
+      fotoEl.style.borderRadius=(formato==="circulo")?"50%":
+        (formato==="arredondado")?"22%":"6%";
+      var bordaLigada=$("f-bv-borda-ligada").checked;
+      var grossura=parseInt($("f-bv-borda-grossura").value,10)||0;
+      $("val-borda-grossura").textContent="— "+grossura+" px";
+      $("bv-borda-ajustes").style.opacity=bordaLigada?"1":"0.45";
+      if(bordaLigada && grossura>0){{
+        var bordaPx=Math.max(1,Math.round(grossura*largCartao/tam[0]));
+        fotoEl.style.border=bordaPx+"px solid "+$("f-bv-borda-cor").value;
+      }}else{{
+        fotoEl.style.border="none";
+      }}
       $("pv-dm-wrap").style.display=$("f-bv-dm").checked?"block":"none";
       $("pv-dm-texto").innerHTML=vars(escHtml($("f-bv-dm-msg").value));
       $("bv-off").style.display=$("f-bv-ligado").checked?"none":"block";
@@ -1976,6 +2092,35 @@ class Handler(BaseHTTPRequestHandler):
                 canal_teste = fields.get("bv_teste_canal", "").strip()[:100]
                 if canal_teste:
                     teste["canal"] = canal_teste
+            # Ajustes do cartão. Página antiga em cache não manda esses
+            # campos: nesse caso mantém o que já estava salvo.
+            def _ajuste_opcao(campo, chave, opcoes, padrao):
+                valor = fields.get(campo, "").strip()
+                if valor in opcoes:
+                    return valor
+                anterior = bv_anterior.get(chave)
+                return anterior if anterior in opcoes else padrao
+            def _ajuste_numero(campo, chave, padrao, minimo, maximo):
+                try:
+                    return max(minimo, min(maximo,
+                                           int(round(float(fields[campo])))))
+                except (KeyError, TypeError, ValueError):
+                    try:
+                        return max(minimo, min(maximo, int(round(
+                            float(bv_anterior.get(chave))))))
+                    except (TypeError, ValueError):
+                        return padrao
+            if "bv_cartao_tamanho" in fields:
+                cartao_borda_ligada = "bv_cartao_borda_ligada" in fields
+            else:
+                anterior_borda = bv_anterior.get("cartao_borda_ligada")
+                cartao_borda_ligada = (True if anterior_borda is None
+                                       else bool(anterior_borda))
+            cor_borda = fields.get("bv_cartao_borda_cor", "").strip()
+            if not _re.fullmatch(r"#[0-9a-fA-F]{6}", cor_borda):
+                anterior_cor = str(bv_anterior.get("cartao_borda_cor") or "")
+                cor_borda = (anterior_cor if _re.fullmatch(
+                    r"#[0-9a-fA-F]{6}", anterior_cor) else "#e11d2e")
             cfg["bem_vindos"] = {
                 "ligado": "bv_ligado" in fields,
                 "canal": fields.get("bv_canal", "").strip()[:100],
@@ -1991,6 +2136,23 @@ class Handler(BaseHTTPRequestHandler):
                 "cartao_texto_cima": fields.get("bv_cartao_texto_cima", "").strip()[:100],
                 "cartao_texto_baixo": fields.get("bv_cartao_texto_baixo", "").strip()[:200],
                 "cartao_cor_texto": cor_texto if _re.fullmatch(r"#[0-9a-fA-F]{6}", cor_texto) else "#ffffff",
+                "cartao_tamanho": _ajuste_opcao(
+                    "bv_cartao_tamanho", "cartao_tamanho",
+                    ("padrao", "grande", "quadrado", "alto"), "padrao"),
+                "cartao_foto_posicao": _ajuste_opcao(
+                    "bv_cartao_foto_posicao", "cartao_foto_posicao",
+                    ("esquerda", "centro", "direita"), "esquerda"),
+                "cartao_foto_tamanho": _ajuste_numero(
+                    "bv_cartao_foto_tamanho", "cartao_foto_tamanho",
+                    60, 30, 90),
+                "cartao_foto_formato": _ajuste_opcao(
+                    "bv_cartao_foto_formato", "cartao_foto_formato",
+                    ("circulo", "quadrado", "arredondado"), "circulo"),
+                "cartao_borda_ligada": cartao_borda_ligada,
+                "cartao_borda_cor": cor_borda,
+                "cartao_borda_grossura": _ajuste_numero(
+                    "bv_cartao_borda_grossura", "cartao_borda_grossura",
+                    8, 0, 24),
                 "dm_ligado": "bv_dm_ligado" in fields,
                 "dm_mensagem": fields.get("bv_dm_mensagem", "").strip()[:2000],
                 "teste": teste,
