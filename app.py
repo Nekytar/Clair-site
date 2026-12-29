@@ -32,7 +32,8 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-emojis-publicos-v14"
+VERSAO_SITE = "2026-12-29-emoji-status-bio-v15"
+BIO_MAX = 190  # limite da bio dela no site/Discord
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
 
@@ -99,8 +100,9 @@ DEFAULT_CONFIG = {
     },
     "emojis": {
         "canal": "comandos-bot",
-        "pedido": {"id": 0, "tipo": "", "item_id": "", "nome": "",
-                   "canal": "", "quando": "", "pedido_id": ""},
+        "pedido": {"id": 0, "acao": "canal", "tipo": "", "item_id": "",
+                   "nome": "", "canal": "", "url": "", "codigo": "",
+                   "quando": "", "pedido_id": ""},
     },
     "atualizado_em": "",
 }
@@ -756,7 +758,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
 
 
       <section class="{cls_sec('emojis')}" id="aba-emojis"><h2>Emojis e figurinhas</h2>
-        <div class="hint">Tudo que a Clair pode mandar: emojis e figurinhas dos servidores onde ela está, inclusive animados. Toca num emoji pra copiar o código, ou manda direto num canal.</div>
+        <div class="hint">Tudo que a Clair pode mandar: emojis e figurinhas dos servidores onde ela está, inclusive animados. Em cada emoji dá pra mandar no canal, usar no status dela ou colocar na bio, sem copiar código.</div>
         <label>Canal pra onde ela manda (nome ou ID)</label>
         <input type="text" name="emoji_canal" id="f-emoji-canal" value="{esc(emojis_canal)}" placeholder="ex.: comandos-bot">
         <label>Buscar</label>
@@ -768,7 +770,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="prev-label">Figurinhas</div>
         <div class="emoji-grid fig-grid" id="figurinha-grade"></div>
         <div class="prev-label">🌐 Emojis públicos (emoji.gg)</div>
-        <div class="hint">Emojis de fora, sem ela estar no servidor dono: ela importa o escolhido como emoji dela mesma e manda no canal, inclusive animado.</div>
+        <div class="hint">Emojis de fora, sem ela estar no servidor dono: ela importa o escolhido como emoji dela mesma e manda no canal, usa no status ou coloca na bio, inclusive animado.</div>
         <label>Buscar emoji público</label>
         <input type="text" id="emoji-publico-busca" placeholder="ex.: cat, pepe, anime, heart">
         <button class="btn teste" type="button" id="emoji-publico-btn">🔎 Buscar públicos</button>
@@ -802,12 +804,15 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     var CORES={{online:"#23a55a",idle:"#f0b232",dnd:"#f23f43",invisible:"#80848e",streaming:"#9146ff"}};
     function emojiStatusHtml(){{
       var v=($("f-emoji-status").value||"").trim(); if(!v) return "";
-      var m=v.match(/^<a?:[^:>]+:(\\d+)>$/);
+      var m=v.match(/^<(a)?:[^:>]+:(\\d+)>$/);
       if(m){{
         var item=((typeof EMOJIS_ESTADO!=="undefined"&&EMOJIS_ESTADO.emojis)||[])
-          .filter(function(x){{return x.id===m[1]}})[0];
+          .filter(function(x){{return x.id===m[2]}})[0];
         if(item) return '<img src="'+escHtml(item.url)+'" alt=""> ';
-        return "";
+        // Emoji importado dela mesma (público): não está no catálogo dos
+        // servidores, mas a imagem mora no CDN do Discord pelo id.
+        return '<img src="https://cdn.discordapp.com/emojis/'+m[2]+
+          (m[1]?".gif":".png")+'?size=64" alt=""> ';
       }}
       return escHtml(v)+" ";
     }}
@@ -825,7 +830,13 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       }}else{{
         $("pv-atividade").innerHTML=emojiStatusHtml()+escHtml($("f-atividade").value);
       }}
-      $("pv-bio").textContent=$("f-bio").value;
+      $("pv-bio").innerHTML=escHtml($("f-bio").value).replace(
+        /&lt;(a)?:[A-Za-z0-9_]+:(\\d+)&gt;/g,
+        function(tudo,animado,id){{
+          return '<img src="https://cdn.discordapp.com/emojis/'+id+
+            (animado?".gif":".png")+'?size=64" alt="" '+
+            'style="width:1.15em;height:1.15em;vertical-align:-0.2em;object-fit:contain">';
+        }});
       $("pv-dot").style.background=CORES[$("f-status").value]||CORES.dnd;
       setAvatar($("pv-foto"),fotoSrc); setAvatar($("pv-davatar"),fotoSrc); setAvatar($("pv-dm-avatar"),fotoSrc);
       setAvatar($("pv-cartao-avatar"),fotoSrc);
@@ -1168,7 +1179,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       var botoes = tipo==="emoji"
         ? '<button type="button" data-acao-emoji="copiar" data-codigo="'+escHtml(item.codigo||"")+'">📋 Copiar código</button>'
         : "";
-      botoes += '<button type="button" data-acao-emoji="enviar" data-tipo="'+tipo+'" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'">📨 Mandar no canal</button>';
+      botoes += '<button type="button" data-acao-emoji="enviar" data-tipo="'+tipo+'" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-codigo="'+escHtml(item.codigo||"")+'">📨 Mandar no canal</button>';
+      if(tipo==="emoji"){{
+        botoes += '<button type="button" data-acao-emoji="status" data-tipo="emoji" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-codigo="'+escHtml(item.codigo||"")+'">✨ Usar no status</button>';
+        botoes += '<button type="button" data-acao-emoji="bio" data-tipo="emoji" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-codigo="'+escHtml(item.codigo||"")+'">🖤 Colocar na bio</button>';
+      }}
       return '<div class="emoji-item">'+img+
         '<div class="enome">'+escHtml(item.nome)+'</div>'+
         (item.animado?'<div class="eanim">animado</div>':"")+
@@ -1242,7 +1257,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         (item.animado?'<div class="eanim">animado</div>':"")+
         '<div class="eserv">emoji.gg (público)</div>'+
         '<button type="button" data-acao-emoji="copiar" data-codigo="'+escHtml(item.url)+'">📋 Copiar link da imagem</button>'+
-        '<button type="button" data-acao-emoji="enviar" data-tipo="publico" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-url="'+escHtml(item.url)+'">📨 Mandar no canal</button></div>';
+        '<button type="button" data-acao-emoji="enviar" data-tipo="publico" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-url="'+escHtml(item.url)+'">📨 Mandar no canal</button>'+
+        '<button type="button" data-acao-emoji="status" data-tipo="publico" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-url="'+escHtml(item.url)+'">✨ Usar no status</button>'+
+        '<button type="button" data-acao-emoji="bio" data-tipo="publico" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-url="'+escHtml(item.url)+'">🖤 Colocar na bio</button></div>';
     }}
     function buscarPublicos(){{
       var termo=($("emoji-publico-busca").value||"").trim();
@@ -1275,7 +1292,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       var canal=($("f-emoji-canal").value||"").trim()||"comandos-bot";
       var pedidoId=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
       b.disabled=true; var rotulo=b.textContent; b.textContent="Pedindo…";
-      var corpo={{tipo:extra.tipo,item_id:extra.item_id,nome:extra.nome,
+      var acao=extra.acao||"canal";
+      var corpo={{acao:acao,tipo:extra.tipo,item_id:extra.item_id,nome:extra.nome,
         canal:canal,pedido_id:pedidoId}};
       if(extra.url) corpo.url=extra.url;
       if(extra.codigo) corpo.codigo=extra.codigo;
@@ -1285,7 +1303,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         .then(function(r){{return r.json().then(function(d){{return {{ok:r.ok,d:d}}}})}})
         .then(function(res){{
           if(!res.ok || !res.d.ok) throw new Error((res.d&&res.d.erro)||"Não consegui pedir.");
-          mostrarToast("Pedido! Ela manda em poucos segundos 🖤");
+          mostrarToast(acao==="status"
+            ? "Pedido! Ela coloca no status em poucos segundos 🖤"
+            : acao==="bio"
+            ? "Pedido! Ela coloca na bio em poucos segundos 🖤"
+            : "Pedido! Ela manda em poucos segundos 🖤");
           var tentativas=0;
           var timer=setInterval(function(){{
             tentativas++;
@@ -1293,7 +1315,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
               var c=EMOJIS_ESTADO.confirmacao||{{}};
               if(c.id===res.d.id){{
                 clearInterval(timer);
-                mostrarToast(c.mensagem||(c.ok?"Mandado! 🖤":"Não deu pra mandar."), !c.ok);
+                mostrarToast(c.mensagem||(c.ok?"Pronto! 🖤":"Não deu pra fazer."), !c.ok);
               }}else if(tentativas>=15) clearInterval(timer);
             }});
           }},2000);
@@ -1304,8 +1326,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     document.getElementById("aba-emojis").addEventListener("click",function(e){{
       var b=e.target.closest("button[data-acao-emoji]"); if(!b) return;
       if(b.dataset.acaoEmoji==="copiar"){{copiarTexto(b.dataset.codigo); return;}}
-      enviarPedidoEmoji(b,{{tipo:b.dataset.tipo,item_id:b.dataset.id,
-        nome:b.dataset.nome,url:b.dataset.url||""}});
+      enviarPedidoEmoji(b,{{acao:b.dataset.acaoEmoji==="enviar"?"canal":b.dataset.acaoEmoji,
+        tipo:b.dataset.tipo,item_id:b.dataset.id,
+        nome:b.dataset.nome,url:b.dataset.url||"",
+        codigo:b.dataset.codigo||""}});
     }});
     renderEmojis();
     // Rascunho local: o celular pode matar a aba em segundo plano e
@@ -1628,8 +1652,9 @@ class Handler(BaseHTTPRequestHandler):
             save_emojis_state(state)
             return self.send_json({"ok": True})
         if path == "/api/emojis/enviar":
-            # Dono pede pra Clair mandar um emoji/figurinha num canal.
-            # O pedido vai pela config, que ela lê a cada 5 segundos.
+            # Dono pede pra Clair mandar um emoji/figurinha num canal,
+            # usar um emoji no status ou colocar na bio. O pedido vai
+            # pela config, que ela lê a cada 5 segundos e confirma aqui.
             if not self.logged_in():
                 self.drain_body()
                 return self.send_json(
@@ -1641,41 +1666,85 @@ class Handler(BaseHTTPRequestHandler):
                 dados = json.loads(body.decode("utf-8"))
             except Exception:
                 return self.send_json({"ok": False, "erro": "Pedido inválido."}, 400)
+            acao = str(dados.get("acao") or "canal")
             tipo = str(dados.get("tipo") or "")
             item_id = str(dados.get("item_id") or "")
+            nome = str(dados.get("nome") or "")[:64]
             url_publica = str(dados.get("url") or "")
             codigo = str(dados.get("codigo") or "").strip()
-            if tipo not in ("emoji", "figurinha", "publico", "codigo") \
+            if acao not in ("canal", "status", "bio") \
+                    or tipo not in ("emoji", "figurinha", "publico", "codigo") \
                     or not item_id.isdigit():
                 return self.send_json({"ok": False, "erro": "Item inválido."}, 400)
+            if tipo == "figurinha" and acao != "canal":
+                return self.send_json(
+                    {"ok": False, "erro": "Figurinha não vai no status nem na bio, só em canal."}, 400)
             if tipo == "publico" and not re.fullmatch(
                     r"https://cdn3\.emoji\.gg/emojis/[A-Za-z0-9_.-]+", url_publica):
                 return self.send_json(
                     {"ok": False, "erro": "Imagem pública inválida."}, 400)
-            if tipo == "codigo" and not re.fullmatch(
-                    r"<a?:[A-Za-z0-9_]{2,32}:\d{5,25}>", codigo):
-                return self.send_json(
-                    {"ok": False, "erro": "Código inválido. Cola um código tipo <a:nome:123456789012345678>."}, 400)
+            if tipo in ("emoji", "codigo"):
+                m_codigo = re.fullmatch(
+                    r"<a?:[A-Za-z0-9_]{2,32}:(\d{5,25})>", codigo)
+                if not m_codigo or m_codigo.group(1) != item_id:
+                    return self.send_json(
+                        {"ok": False, "erro": "Código inválido. Cola um código tipo <a:nome:123456789012345678>."}, 400)
             cfg = load_config()
             emojis_cfg = cfg.get("emojis") or {}
             anterior = emojis_cfg.get("pedido") or {}
             pedido_id = str(dados.get("pedido_id") or "")[:40]
             if pedido_id and pedido_id == anterior.get("pedido_id"):
+                # Retry do navegador: o pedido já entrou, não duplica
+                # (nem vira erro de "já está na bio").
                 return self.send_json({"ok": True, "id": anterior.get("id")})
+            perfil = cfg.get("perfil") or {}
+            cfg["perfil"] = perfil
+            if acao == "bio":
+                # Código conhecido (catálogo/código colado): confere aqui
+                # se cabe. Público: estima o tamanho do código que ela
+                # vai gerar ao importar (nome_id) e recusa se nem assim
+                # couber; a conferência exata é dela, antes de aplicar.
+                bio_atual = str(perfil.get("bio") or "").strip()
+                if codigo and codigo in bio_atual:
+                    return self.send_json(
+                        {"ok": False, "erro": "Esse emoji já está na bio dela."}, 400)
+                if codigo:
+                    precisa = len(codigo) + (1 if bio_atual else 0)
+                elif bio_atual:
+                    base = re.sub(r"[^a-zA-Z0-9_]+", "_",
+                                  nome.replace(" ", "_")).strip("_")[:32] or "emoji"
+                    sufixo = "_" + item_id
+                    nome_importado = (base[:32 - len(sufixo)] + sufixo).strip("_")
+                    precisa = len(nome_importado) + 24 + 1
+                else:
+                    precisa = 0
+                if bio_atual and len(bio_atual) + precisa > BIO_MAX:
+                    return self.send_json(
+                        {"ok": False, "erro": (
+                            f"Não cabe na bio: ela já tem {len(bio_atual)} de "
+                            f"{BIO_MAX} caracteres e esse emoji precisa de "
+                            f"mais {precisa}. Apaga um pedaço da bio na aba "
+                            "Perfil, salva, e tenta de novo.")}, 400)
+                if codigo:
+                    perfil["bio"] = (bio_atual + " " + codigo).strip()
+            elif acao == "status" and codigo:
+                perfil["emoji_status"] = codigo
             try:
                 novo_id = int(anterior.get("id") or 0) + 1
             except (TypeError, ValueError):
                 novo_id = 1
             import datetime as _dt
-            canal = (str(dados.get("canal") or "").strip() or "comandos-bot")[:100]
+            canal = (str(dados.get("canal") or "").strip()
+                     or emojis_cfg.get("canal") or "comandos-bot")[:100]
             cfg["emojis"] = {
-                "canal": canal,
+                "canal": canal if acao == "canal"
+                         else (emojis_cfg.get("canal") or canal),
                 "pedido": {
-                    "id": novo_id, "tipo": tipo, "item_id": item_id,
-                    "nome": str(dados.get("nome") or "")[:64],
+                    "id": novo_id, "acao": acao, "tipo": tipo,
+                    "item_id": item_id, "nome": nome,
                     "canal": canal,
                     "url": url_publica if tipo == "publico" else "",
-                    "codigo": codigo if tipo == "codigo" else "",
+                    "codigo": codigo if tipo in ("emoji", "codigo") else "",
                     "quando": _dt.datetime.now(_dt.timezone.utc).isoformat(),
                     "pedido_id": pedido_id,
                 },
@@ -1753,7 +1822,7 @@ class Handler(BaseHTTPRequestHandler):
 
             cfg["perfil"]["nome"] = fields.get("nome", "").strip()[:32] or cfg["perfil"]["nome"]
             cfg["perfil"]["nome_exibicao"] = fields.get("nome_exibicao", "").strip()[:32]
-            cfg["perfil"]["bio"] = fields.get("bio", "").strip()[:190]
+            cfg["perfil"]["bio"] = fields.get("bio", "").strip()[:BIO_MAX]
             status = fields.get("status", "dnd")
             cfg["perfil"]["status"] = status if status in dict(STATUS_OPTIONS) else "dnd"
             cfg["perfil"]["atividade"] = fields.get("atividade", "").strip()[:128]
