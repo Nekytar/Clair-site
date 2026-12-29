@@ -32,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-emoji-inteiro-editor-v20"
+VERSAO_SITE = "2026-12-29-busca-emoji-status-v21"
 BIO_MAX = 190  # limite da bio dela no site/Discord
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
@@ -374,6 +374,9 @@ section.card{display:none}section.card.visivel{display:block}
 .emoji-status-grade button{flex:0 0 auto;background:#1c1418;border:1px solid #3a2328;border-radius:10px;padding:6px;cursor:pointer}
 .emoji-status-grade button:active,.emoji-status-grade button.escolhido{border-color:#e11d2e;background:#2b1418}
 .emoji-status-grade img{width:34px;height:34px;object-fit:contain;display:block}
+.emoji-status-grade.buscando{flex-wrap:wrap;overflow-x:hidden;overflow-y:auto;max-height:264px}
+.emoji-status-grade button .enome-status{display:block;font-size:.62rem;color:#d8a7ad;max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.emoji-status-grade button .eorigem-status{display:block;font-size:.58rem;color:#9b7d82;max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pact{color:#b5bac1;font-size:.88rem;margin-top:2px;min-height:1.1em}
 .pbio{white-space:pre-wrap;font-size:.9rem;margin-top:10px;line-height:1.4;word-wrap:break-word}
 .off-note{color:#ffb3ba;font-size:.85rem;margin-top:8px;display:none}
@@ -1391,8 +1394,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <label>Emoji do status</label>
         <input type="text" name="emoji_status" id="f-emoji-status" maxlength="100" autocomplete="off" value="{esc(p.get('emoji_status',''))}" placeholder="ex.: 😈, :pepe: ou toca num emoji abaixo">
         <div class="emoji-sugestoes" id="sugestoes-f-emoji-status"></div>
+        <input type="text" id="emoji-status-busca" enterkeyhint="search" autocomplete="off" placeholder="🔎 Busca emoji pro status: cat, pepe, anime…">
+        <div class="hint" id="emoji-status-busca-status">Digita qualquer coisa: aparece emoji dos servidores dela e público do emoji.gg. Toca num resultado pra escolher.</div>
         <div class="emoji-status-grade" id="emoji-status-grade"></div>
-        <div class="hint">Emoji comum, <b>:nome:</b> de emoji dela/público, ou toca na fileira. É o emoji que aparece do lado do texto de atividade — o Discord só mostra 1 emoji personalizado ali. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>
+        <div class="hint">Emoji comum, <b>:nome:</b> de emoji dela/público, busca aqui em cima ou toca na fileira. Público ela importa ao salvar. É o emoji que aparece do lado do texto de atividade — o Discord só mostra 1 emoji personalizado ali. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>
         <label>Texto de atividade / status</label>
         {editor_barra("f-atividade", atividade=True)}
         <div class="editor-visual" id="editor-f-atividade" contenteditable="true" role="textbox" aria-multiline="false" aria-label="Texto de atividade" data-campo="f-atividade" data-placeholder="ex.: :pepe: filha de sxsmi">{esc(p.get('atividade',''))}</div>
@@ -2006,6 +2011,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
                 renderizarEditor($("f-bio"));
                 renderizarEditor($("f-atividade"));
               }}
+              if(typeof renderStatusEmojis==="function")
+                renderStatusEmojis();
               atualizar();
             }}
             limparRascunho();
@@ -2053,19 +2060,131 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         (item.animado?'<div class="eanim">animado</div>':"")+
         '<div class="eserv">'+escHtml(item.servidor||"")+'</div>'+botoes+'</div>';
     }}
+    // Busca do emoji do status: catálogo dela na hora + públicos do
+    // emoji.gg enquanto digita. Tocar preenche o campo (código do
+    // catálogo ou :nome: do público, que ela importa ao salvar).
+    var statusBuscaPublicos=[], statusBuscaTermo="", statusBuscaSeq=0,
+        statusBuscaTimer=null, statusBuscaBuscando=false;
+    function botaoStatusEmoji(x,valor,origem,mostrarNome){{
+      var atual=($("f-emoji-status").value||"").trim();
+      return '<button type="button" title="'+escHtml(x.nome)+
+        (x.animado?" (animado)":"")+" — "+escHtml(origem)+
+        '" data-valor-status="'+escHtml(valor)+'"'+
+        (valor===atual?' class="escolhido"':"")+
+        '><img src="'+escHtml(x.url)+'" alt="'+escHtml(x.nome)+
+        '" loading="lazy">'+(mostrarNome
+          ? '<span class="enome-status">'+escHtml(x.nome)+'</span>'+
+            '<span class="eorigem-status">'+escHtml(origem)+'</span>'
+          : "")+'</button>';
+    }}
     function renderStatusEmojis(){{
       var grade=$("emoji-status-grade"); if(!grade) return;
-      var atual=($("f-emoji-status").value||"").trim();
-      grade.innerHTML=(EMOJIS_ESTADO.emojis||[]).slice(0,80).map(function(x){{
-        return '<button type="button" title="'+escHtml(x.nome)+'" data-codigo-status="'+
-          escHtml(x.codigo||"")+'"'+(x.codigo===atual?' class="escolhido"':"")+
-          '><img src="'+escHtml(x.url)+'" alt="'+escHtml(x.nome)+'" loading="lazy"></button>';
-      }}).join("");
+      var buscaEl=$("emoji-status-busca");
+      var termoBruto=buscaEl?(buscaEl.value||"").trim():"";
+      var termo=semAcento(termoBruto);
+      var st=$("emoji-status-busca-status");
+      grade.classList.toggle("buscando",!!termo);
+      if(!termo){{
+        grade.innerHTML=(EMOJIS_ESTADO.emojis||[]).slice(0,80).map(
+          function(x){{
+            return botaoStatusEmoji(x,x.codigo||"",
+              x.servidor||"servidor dela",false);
+          }}).join("");
+        if(st) st.textContent="Digita qualquer coisa: aparece emoji "+
+          "dos servidores dela e público do emoji.gg. Toca num "+
+          "resultado pra escolher.";
+        return;
+      }}
+      var doCatalogo=(EMOJIS_ESTADO.emojis||[]).filter(function(x){{
+        return semAcento(x.nome).indexOf(termo)>=0;
+      }}).slice(0,40);
+      var nomesCatalogo={{}};
+      doCatalogo.forEach(function(x){{
+        nomesCatalogo[normNomeEmoji(x.nome)]=true;
+      }});
+      var vistos={{}}, publicos=[];
+      if(statusBuscaTermo===termoBruto){{
+        (statusBuscaPublicos||[]).forEach(function(x){{
+          var n=normNomeEmoji(x.nome);
+          if(!n || n.length<2 || n.length>32 || vistos[n] ||
+             nomesCatalogo[n]) return;
+          vistos[n]=true; publicos.push(x);
+        }});
+        publicos=publicos.slice(0,40);
+      }}
+      grade.innerHTML=doCatalogo.map(function(x){{
+          return botaoStatusEmoji(x,x.codigo||"",
+            x.servidor||"servidor dela",true);
+        }}).join("")+publicos.map(function(x){{
+          return botaoStatusEmoji(x,":"+normNomeEmoji(x.nome)+":",
+            "público",true);
+        }}).join("");
+      if(st){{
+        if(statusBuscaBuscando && statusBuscaTermo!==termoBruto){{
+          st.textContent=doCatalogo.length+" dos servidores dela pra '"+
+            termoBruto+"'. Buscando públicos no emoji.gg…";
+        }}else if(!doCatalogo.length && !publicos.length){{
+          st.textContent="Nenhum emoji com '"+termoBruto+"'. Tenta "+
+            "outra palavra — em inglês acha mais, tipo cat, pepe "+
+            "ou heart.";
+        }}else{{
+          st.textContent=doCatalogo.length+" dos servidores dela e "+
+            publicos.length+" públicos pra '"+termoBruto+
+            "'. Toca num pra escolher pro status.";
+        }}
+      }}
+    }}
+    function buscarStatusPublicos(){{
+      var buscaEl=$("emoji-status-busca"); if(!buscaEl) return;
+      var termo=(buscaEl.value||"").trim();
+      if(termo.length<2) return;
+      var seq=++statusBuscaSeq;
+      statusBuscaBuscando=true;
+      renderStatusEmojis();
+      fetch("/api/emojis/publicos?q="+encodeURIComponent(termo),
+            {{credentials:"same-origin"}})
+        .then(function(r){{return r.json().then(function(d){{
+          return {{ok:r.ok,d:d}};}})}})
+        .then(function(res){{
+          if(seq!==statusBuscaSeq) return;
+          statusBuscaBuscando=false;
+          if(!res.ok || !res.d.ok)
+            throw new Error((res.d&&res.d.erro)||"A busca falhou.");
+          statusBuscaPublicos=res.d.itens||[];
+          statusBuscaTermo=termo;
+          statusBuscaPublicos.forEach(function(x){{
+            var n=normNomeEmoji(x.nome);
+            if(n && !PUBLICOS_POR_NOME[n]) PUBLICOS_POR_NOME[n]=x;
+          }});
+          renderStatusEmojis();
+        }})
+        .catch(function(erro){{
+          if(seq!==statusBuscaSeq) return;
+          statusBuscaBuscando=false;
+          statusBuscaPublicos=[]; statusBuscaTermo=termo;
+          renderStatusEmojis();
+          var st=$("emoji-status-busca-status");
+          if(st) st.textContent=(erro.message||"Não consegui buscar "+
+            "os públicos agora.")+" Os dos servidores dela continuam "+
+            "aqui embaixo.";
+        }});
+    }}
+    if($("emoji-status-busca")){{
+      $("emoji-status-busca").addEventListener("input",function(){{
+        if(statusBuscaTimer) clearTimeout(statusBuscaTimer);
+        statusBuscaSeq++;
+        statusBuscaBuscando=false;
+        renderStatusEmojis();
+        var termo=($("emoji-status-busca").value||"").trim();
+        if(termo.length>=2)
+          statusBuscaTimer=setTimeout(buscarStatusPublicos,500);
+      }});
     }}
     $("emoji-status-grade").addEventListener("click",function(e){{
-      var b=e.target.closest("button[data-codigo-status]"); if(!b) return;
+      var b=e.target.closest("button[data-valor-status]"); if(!b) return;
       var campo=$("f-emoji-status");
-      campo.value=(campo.value.trim()===b.dataset.codigoStatus)?"":b.dataset.codigoStatus;
+      campo.value=(campo.value.trim()===b.dataset.valorStatus)
+        ?"":b.dataset.valorStatus;
       campo.dispatchEvent(new Event("input",{{bubbles:true}}));
       renderStatusEmojis(); atualizar();
     }});
@@ -2299,6 +2418,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       e.preventDefault();
       if(el.id==="emoji-busca") renderEmojis();
       else if(el.id==="emoji-publico-busca") buscarPublicos();
+      else if(el.id==="emoji-status-busca") buscarStatusPublicos();
       el.blur();
     }});
     var toast=$("toast");
