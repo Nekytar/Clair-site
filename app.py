@@ -27,6 +27,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 6 * 1024 * 1024
+VERSAO_SITE = "2026-12-29-aba-fixa-v2"
 
 DEFAULT_CONFIG = {
     "perfil": {
@@ -214,6 +215,7 @@ def page(title, body):
     return f"""<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="clair-site-version" content="{VERSAO_SITE}"><!-- clair-site {VERSAO_SITE} -->
 <title>{html.escape(title)}</title><style>{CSS}</style></head>
 <body><div class="wrap">{body}</div></body></html>"""
 
@@ -278,7 +280,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
 
     foto_src = f"data:{esc(p.get('foto_mime') or 'image/png')};base64,{p['foto_base64']}" if p.get("foto_base64") else ""
     banner_src = f"data:{esc(p.get('banner_mime') or 'image/png')};base64,{p['banner_base64']}" if p.get("banner_base64") else ""
-    toast = f'<div class="toast" id="toast">✓ {esc(msg)}</div>' if msg else ""
+    toast = (f'<div class="toast" id="toast">✓ {esc(msg)}</div>' if msg else '<div class="toast" id="toast" style="display:none"></div>')
     teste_cfg = bv.get("teste") or {}
     teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
     if aba not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao"):
@@ -485,19 +487,58 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         window.scrollTo({{top:0,behavior:"smooth"}});
       }});
     }});
-    $("btn-teste").addEventListener("click",function(){{$("f-acao").value="teste"}});
-    $("btn-salvar").addEventListener("click",function(){{$("f-acao").value=""}});
+    var acaoAtual="";
+    $("btn-teste").addEventListener("click",function(){{acaoAtual="teste";$("f-acao").value="teste"}});
+    $("btn-salvar").addEventListener("click",function(){{acaoAtual="";$("f-acao").value=""}});
+    var toastTimer=null;
+    function mostrarToast(texto,erro){{
+      var t=$("toast"); if(!t) return;
+      t.textContent=(erro?"⚠️ ":"✓ ")+texto;
+      t.style.display="block";
+      t.style.background=erro?"#2b0d12":"#12261a";
+      t.style.borderColor=erro?"#7d1a28":"#2f9e5f";
+      t.style.color=erro?"#ffb3ba":"#c9f5d8";
+      if(toastTimer) clearTimeout(toastTimer);
+      toastTimer=setTimeout(function(){{t.style.display="none"}},5000);
+    }}
     $("form").addEventListener("submit",function(e){{
       $("f-pos").value=Math.round(window.scrollY||0);
-      var teste = $("f-acao").value==="teste";
+      var teste = acaoAtual==="teste" || $("f-acao").value==="teste" ||
+                  (e.submitter && e.submitter.value==="teste");
+      // Sem fetch/FormData (navegador muito antigo): envio normal, rota antiga.
+      if(!window.fetch || !window.FormData) return;
+      // Daqui pra frente NUNCA recarrega a página: ele fica na mesma aba,
+      // na mesma posição, e só aparece a confirmação.
+      e.preventDefault();
       var btn = teste ? $("btn-teste") : $("btn-salvar");
+      var outro = teste ? $("btn-salvar") : $("btn-teste");
+      var textoOriginal = btn.textContent;
+      var fd = new FormData($("form"));
+      fd.set("acao", teste ? "teste" : "");
+      fd.set("aba_atual", $("f-aba").value);
+      btn.disabled=true; outro.disabled=true;
       btn.textContent = teste ? "Pedindo teste…" : "Salvando…";
-      // Desabilitar o botão que enviou DURANTE o submit faz alguns navegadores
-      // descartarem o valor dele (acao=teste sumia e virava salvamento normal).
-      // Por isso o campo escondido f-acao carrega a ação e o disable é adiado.
-      setTimeout(function(){{btn.disabled=true}},50);
+      fetch("/salvar",{{method:"POST",body:fd,credentials:"same-origin",
+                        headers:{{"X-Clair-Fetch":"1"}}}})
+        .then(function(r){{return r.json().then(function(d){{return {{ok:r.ok,d:d}}}})}})
+        .then(function(res){{
+          if(res.ok && res.d && res.d.ok){{
+            mostrarToast(res.d.mensagem || (teste ?
+              "Teste pedido! Ela manda em poucos segundos 🖤" :
+              "Salvo! Ela pega em poucos segundos 🖤"));
+          }}else{{
+            mostrarToast((res.d && res.d.erro) || "Não consegui salvar. Tenta de novo.", true);
+          }}
+        }})
+        .catch(function(){{mostrarToast("Sem conexão com o site. Tenta de novo.", true)}})
+        .then(function(){{
+          btn.disabled=false; outro.disabled=false;
+          btn.textContent=textoOriginal;
+          acaoAtual=""; $("f-acao").value="";
+        }});
     }});
-    var toast=$("toast"); if(toast) setTimeout(function(){{toast.style.display="none"}},5000);
+    var toast=$("toast");
+    if(toast && toast.textContent) setTimeout(function(){{toast.style.display="none"}},5000);
     atualizar();
     var posSalva=parseInt($("f-pos").value||"0",10);
     if(posSalva>0) setTimeout(function(){{window.scrollTo(0,posSalva)}},30);
@@ -560,6 +601,7 @@ class Handler(BaseHTTPRequestHandler):
         data = content.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         for k, v in (extra_headers or {}).items():
             self.send_header(k, v)
@@ -633,10 +675,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect("/", {"Set-Cookie": cookie})
             return self.send_html(login_page("Senha errada. Tenta de novo."), 401)
         if path == "/salvar":
+            via_fetch = self.headers.get("X-Clair-Fetch") == "1"
             if not self.logged_in():
+                if via_fetch:
+                    return self.send_json({"ok": False, "erro": "Sessão vencida. Recarrega a página e entra de novo."}, 401)
                 return self.redirect("/")
             body = self.read_body()
             if body is None:
+                if via_fetch:
+                    return self.send_json({"ok": False, "erro": "Arquivo grande demais. Foto e banner: até 2 MB cada."}, 413)
                 return self.send_html(dashboard_page(load_config(), erro="Arquivo grande demais. Foto e banner: até 2 MB cada."), 413)
             fields, files = parse_multipart(body, self.headers.get("Content-Type", ""))
             cfg = load_config()
@@ -645,11 +692,15 @@ class Handler(BaseHTTPRequestHandler):
                 filename, mime, data = files.get(campo, ("", "", b""))
                 if filename and data:
                     if len(data) > MAX_IMAGE_BYTES:
+                        if via_fetch:
+                            return self.send_json({"ok": False, "erro": f"A {campo} passou de 2 MB. Escolhe uma menor."}, 413)
                         return self.send_html(
                             dashboard_page(cfg, erro=f"A {campo} passou de 2 MB. Escolhe uma menor."),
                             413,
                         )
                     if not mime.startswith("image/"):
+                        if via_fetch:
+                            return self.send_json({"ok": False, "erro": f"O arquivo da {campo} não é imagem."}, 400)
                         return self.send_html(
                             dashboard_page(cfg, erro=f"O arquivo da {campo} não é imagem."),
                             400,
@@ -732,6 +783,16 @@ class Handler(BaseHTTPRequestHandler):
                 pos_volta = max(0, min(100000, int(fields.get("posicao") or 0)))
             except ValueError:
                 pos_volta = 0
+            if via_fetch:
+                return self.send_json({
+                    "ok": True,
+                    "acao": "teste" if pedir_teste else "salvar",
+                    "teste_id": teste.get("id") if pedir_teste else None,
+                    "mensagem": ("Teste pedido! Ela manda em poucos segundos 🖤"
+                                 if pedir_teste else
+                                 "Salvo! Ela pega em poucos segundos 🖤"),
+                    "versao": VERSAO_SITE,
+                })
             return self.redirect(f"/?{'teste' if pedir_teste else 'salvo'}=1&aba={aba_volta}&pos={pos_volta}")
         return self.send_html(page("404", '<div class="msg err">Página não encontrada.</div>'), 404)
 
