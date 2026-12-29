@@ -32,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-editor-bio-status-v18"
+VERSAO_SITE = "2026-12-29-galeria-previa-cartao-v19"
 BIO_MAX = 190  # limite da bio dela no site/Discord
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
@@ -422,12 +422,16 @@ max-height:34vh;overflow-y:auto;overscroll-behavior:contain}
 .bv-sticky .embed .ethumb{width:36px;height:36px;font-size:.95rem}
 .bv-sticky .embed .edesc{font-size:.76rem;line-height:1.3}
 .bv-sticky .embed .efoot{font-size:.66rem;margin-top:4px}
-.bv-sticky .wcard{max-width:196px;margin:4px auto 0;border-radius:8px;padding:3% 5%}
-.bv-sticky .wcard-cima{font-size:1.02rem}
+.bv-sticky .wcard{max-width:172px;margin:4px auto 0;border-radius:8px;padding:6px 8px;gap:8px}
+.bv-sticky .wcard-textos{overflow:hidden}
+.bv-sticky .wcard-cima,.bv-sticky .wcard-nome,.bv-sticky .wcard-baixo{overflow-wrap:anywhere;word-break:break-word}
+.bv-sticky .wcard-cima{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bv-sticky .wcard-baixo{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.bv-sticky .wcard-cima{font-size:.84rem;line-height:1.05}
 .bv-sticky .wcard-foto{width:42px;height:42px;font-size:1.2rem;border-width:3px}
-.bv-sticky .wcard-nome{font-size:.9rem}
-.bv-sticky .wcard-baixo{font-size:.72rem}
-.bv-sticky .dtexto{font-size:.78rem;line-height:1.3}
+.bv-sticky .wcard-nome{font-size:.78rem;line-height:1.1}
+.bv-sticky .wcard-baixo{font-size:.64rem;line-height:1.15}
+.bv-sticky .dtexto{font-size:.78rem;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #aba-bemvindos label{margin:10px 0 4px}
 #aba-bemvindos textarea{min-height:62px}
 #aba-bemvindos input,#aba-bemvindos textarea,#aba-bemvindos select,
@@ -1208,7 +1212,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         </div>
         </div>
         <div id="pv-cartao-wrap">
-          <div class="prev-label">👀 Prévia do cartão <span class="selo-exemplo">exemplo — no real entra o nome de quem entrou</span></div>
+          <div class="prev-label">👀 Prévia do cartão <span class="selo-exemplo">exemplo</span></div>
           <div class="discord">
             <div class="chan" id="pv-canal-cartao"># bem-vindos</div>
             <div class="dmsg">
@@ -1417,7 +1421,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       var proporcao=tam[0]/tam[1];
       var cartao=$("pv-cartao");
       cartao.style.aspectRatio=tam[0]+" / "+tam[1];
-      var largCartao=Math.min(196,Math.round(150*proporcao));
+      var largCartao=Math.min(172,Math.round(132*proporcao));
       cartao.style.width=largCartao+"px";
       cartao.style.marginLeft="auto"; cartao.style.marginRight="auto";
       var posicao=$("f-bv-foto-posicao").value;
