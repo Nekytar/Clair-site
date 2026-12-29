@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: clair-site
+    runtime: python
+    plan: free
+    buildCommand: "true"
+    startCommand: python app.py
+    envVars:
+      - key: SITE_PASSWORD
+        sync: false
+      - key: CLAIR_TOKEN
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
