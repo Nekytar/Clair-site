@@ -27,7 +27,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-cartao-convites-v3"
+VERSAO_SITE = "2026-12-29-bemvindos-limpo-v4"
 
 DEFAULT_CONFIG = {
     "perfil": {
@@ -212,11 +212,33 @@ box-shadow:0 6px 22px rgba(0,0,0,.55);flex:none}
 .wcard-nome{font-size:clamp(1.15rem,4vw,1.7rem);font-weight:700;line-height:1.1;word-wrap:break-word}
 .wcard-baixo{font-size:clamp(.85rem,2.8vw,1.1rem);line-height:1.2;word-wrap:break-word}
 .dtexto{white-space:pre-wrap;word-wrap:break-word;font-size:.95rem;line-height:1.4;margin-top:2px}
-.varchips{margin:8px 0 2px}
-.varchips .vc-hint{color:#9a8285;font-size:.82rem;margin-bottom:6px}
-.varchip{background:#1c1418;color:#e8b4b8;border:1px solid #7d1a28;border-radius:999px;padding:7px 12px;
-margin:0 6px 6px 0;font-family:inherit;font-size:.85rem;cursor:pointer}
+.varchips{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.varchips::-webkit-scrollbar{display:none}
+.varchip{flex:0 0 auto;background:#1c1418;color:#e8b4b8;border:1px solid #7d1a28;border-radius:999px;padding:5px 10px;
+font-family:inherit;font-size:.78rem;cursor:pointer;white-space:nowrap}
 .varchip:active{background:#8f1220;color:#fff}
+details.bloco{border:1px solid #3a2328;border-radius:12px;margin:12px 0;background:rgba(255,255,255,.015)}
+details.bloco>summary{cursor:pointer;padding:14px 16px;font-size:1rem;color:#e8b4b8;list-style:none}
+details.bloco>summary::-webkit-details-marker{display:none}
+details.bloco>summary:after{content:"▾";float:right;color:#9a8285}
+details.bloco[open]>summary:after{content:"▴"}
+details.bloco .bloco-corpo{padding:0 16px 16px}
+.bv-sticky{position:sticky;top:58px;z-index:15;background:rgba(16,12,14,.97);border:1px solid #3a2328;
+border-radius:12px;padding:8px;margin:12px 0;box-shadow:0 10px 24px rgba(0,0,0,.55)}
+.bv-sticky .prev-label{margin:2px 0 6px}
+.bv-sticky .discord{padding:8px 10px}
+.bv-sticky .discord .chan{margin-bottom:6px;font-size:.78rem}
+.bv-sticky .davatar{width:28px;height:28px;font-size:.85rem}
+.bv-sticky .dmsg{gap:8px}
+.bv-sticky .embed{padding:8px 10px;margin-top:4px}
+.bv-sticky .embed .ethumb{width:48px;height:48px;font-size:1.2rem}
+.bv-sticky .embed .edesc{font-size:.85rem}
+.bv-sticky .wcard{max-width:300px;margin:6px auto 0}
+.bv-sticky .dtexto{font-size:.85rem}
+#aba-bemvindos label{margin:10px 0 4px}
+#aba-bemvindos textarea{min-height:62px}
+@media(max-width:560px){.wrap{padding:12px 10px 110px}.card{padding:14px}h1{font-size:1.5rem;margin-top:14px}
+.sub{margin-bottom:14px}.bv-sticky{top:56px}}
 """
 
 STATUS_OPTIONS = [
@@ -310,21 +332,20 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     bv_cor_texto = bv.get("cartao_cor_texto") or "#ffffff"
     if not (isinstance(bv_cor_texto, str) and len(bv_cor_texto) == 7 and bv_cor_texto.startswith("#")):
         bv_cor_texto = "#ffffff"
-    ajuda_vars = "Toque para colocar na mensagem — ela troca sozinha quando alguém entrar."
     var_chips = [
-        ("Nome de quem entrou", "{membro}"),
-        ("Quem convidou", "{convidado_por}"),
-        ("Quantos convites", "{convites}"),
-        ("Hora", "{hora}"),
-        ("Servidor", "{servidor}"),
-        ("Quantidade de membros", "{quantidade}"),
+        ("＋ Quem entrou", "{membro}"),
+        ("＋ Quem convidou", "{convidado_por}"),
+        ("＋ Convites", "{convites}"),
+        ("＋ Hora", "{hora}"),
+        ("＋ Servidor", "{servidor}"),
+        ("＋ Membros", "{quantidade}"),
     ]
     def chips(alvo):
         botoes = "".join(
             f'<button type="button" class="varchip" data-target="{alvo}" data-var="{esc(var)}">{esc(rotulo)}</button>'
             for rotulo, var in var_chips
         )
-        return f'<div class="varchips"><div class="vc-hint">{esc(ajuda_vars)}</div>{botoes}</div>'
+        return f'<div class="varchips" title="Toque para colocar na mensagem">{botoes}</div>'
     toast = (f'<div class="toast" id="toast">✓ {esc(msg)}</div>' if msg else '<div class="toast" id="toast" style="display:none"></div>')
     teste_cfg = bv.get("teste") or {}
     teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
@@ -420,48 +441,17 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="off-note" id="bv-off">⚠️ Está desligado — liga a chave acima pra valer.</div>
         <label>Canal de boas-vindas (ID ou nome do canal)</label>
         <input type="text" name="bv_canal" id="f-bv-canal" value="{esc(bv.get('canal',''))}" placeholder="ex.: bem-vindos">
-        <div class="hint">Onde a mensagem de boas-vindas vai aparecer.</div>
+        
         <label>Estilo das boas-vindas</label>
         <select name="bv_estilo" id="f-bv-estilo">
           <option value="embed"{" selected" if bv_estilo == "embed" else ""}>Embed (caixinha colorida)</option>
           <option value="imagem"{" selected" if bv_estilo == "imagem" else ""}>Imagem (cartão bonito)</option>
           <option value="ambos"{" selected" if bv_estilo == "ambos" else ""}>Os dois</option>
         </select>
-        <div class="hint">Embed é a caixinha colorida. Imagem é o cartão com foto, igual ao do ProBot. Os dois manda os dois juntos.</div>
-        <label>Título do embed</label>
-        <input type="text" name="bv_titulo" id="f-bv-titulo" maxlength="256" value="{esc(bv.get('titulo',''))}">
-        {chips("f-bv-titulo")}
-        <label>Mensagem do embed</label>
-        <textarea name="bv_mensagem" id="f-bv-mensagem" maxlength="2000">{esc(bv.get('mensagem',''))}</textarea>
-        {chips("f-bv-mensagem")}
-        <label>Cor do embed</label>
-        <input type="color" name="bv_cor" id="f-bv-cor" value="{esc(bv.get('cor','#e11d2e'))}" style="height:48px;padding:4px">
-        <div class="hint">A barrinha colorida do lado da mensagem.</div>
-        <label>Texto do rodapé</label>
-        <input type="text" name="bv_rodape" id="f-bv-rodape" maxlength="256" value="{esc(bv.get('rodape',''))}">
-        {chips("f-bv-rodape")}
-        <div class="row"><span>Mostrar foto do membro<small>Foto de perfil dele dentro do embed</small></span>
-          <label class="switch"><input type="checkbox" name="bv_foto" id="f-bv-foto"{" checked" if bv.get('mostrar_foto') else ""}>
-          <span class="slider"></span></label></div>
-        <label>Mensagem de texto que vai junto da imagem</label>
-        <textarea name="bv_mensagem_texto" id="f-bv-mensagem-texto" maxlength="2000">{esc(bv.get('mensagem_texto',''))}</textarea>
-        {chips("f-bv-mensagem-texto")}
-        <div class="hint">Esse texto aparece no canal, junto do cartão.</div>
-        <label>Imagem de fundo do cartão</label>
-        <input type="file" name="bv_cartao_fundo" id="f-bv-cartao-fundo" accept="image/*">
-        <div class="hint">Até 2 MB. Deixe vazio para manter o fundo atual. Sem fundo, ela usa um degradê escuro com vermelho. A prévia mostra na hora.</div>
-        <label>Texto de cima do cartão</label>
-        <input type="text" name="bv_cartao_texto_cima" id="f-bv-cartao-cima" maxlength="100" value="{esc(bv.get('cartao_texto_cima',''))}">
-        {chips("f-bv-cartao-cima")}
-        <label>Texto de baixo do cartão</label>
-        <input type="text" name="bv_cartao_texto_baixo" id="f-bv-cartao-baixo" maxlength="200" value="{esc(bv.get('cartao_texto_baixo',''))}">
-        {chips("f-bv-cartao-baixo")}
-        <div class="hint">No cartão, o nome de quem entrou aparece só o nome, sem o @.</div>
-        <label>Cor do texto do cartão</label>
-        <input type="color" name="bv_cartao_cor_texto" id="f-bv-cartao-cor" value="{esc(bv_cor_texto)}" style="height:48px;padding:4px">
-        <div class="hint">A cor das letras escritas no cartão.</div>
+        <div class="hint">Caixinha colorida, cartão com foto, ou os dois.</div>
+        <div class="bv-sticky" id="bv-sticky">
         <div id="pv-embed-wrap">
-        <div class="prev-label">Prévia do embed — como fica no Discord</div>
+        <div class="prev-label">👀 Prévia</div>
         <div class="discord">
           <div class="chan" id="pv-canal"># bem-vindos</div>
           <div class="dmsg">
@@ -481,7 +471,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         </div>
         </div>
         <div id="pv-cartao-wrap">
-          <div class="prev-label">Prévia do cartão — como fica no Discord</div>
+          <div class="prev-label">👀 Prévia do cartão</div>
           <div class="discord">
             <div class="chan" id="pv-canal-cartao"># bem-vindos</div>
             <div class="dmsg">
@@ -499,6 +489,44 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             </div>
           </div>
         </div>
+        </div>
+        <details class="bloco" open><summary>✉️ Mensagem</summary><div class="bloco-corpo">
+        <label>Título do embed</label>
+        <input type="text" name="bv_titulo" id="f-bv-titulo" maxlength="256" value="{esc(bv.get('titulo',''))}">
+        {chips("f-bv-titulo")}
+        <label>Mensagem do embed</label>
+        <textarea name="bv_mensagem" id="f-bv-mensagem" maxlength="2000">{esc(bv.get('mensagem',''))}</textarea>
+        {chips("f-bv-mensagem")}
+        <label>Cor do embed</label>
+        <input type="color" name="bv_cor" id="f-bv-cor" value="{esc(bv.get('cor','#e11d2e'))}" style="height:48px;padding:4px">
+        
+        <label>Texto do rodapé</label>
+        <input type="text" name="bv_rodape" id="f-bv-rodape" maxlength="256" value="{esc(bv.get('rodape',''))}">
+        {chips("f-bv-rodape")}
+        <div class="row"><span>Mostrar foto do membro<small>Foto de perfil dele dentro do embed</small></span>
+          <label class="switch"><input type="checkbox" name="bv_foto" id="f-bv-foto"{" checked" if bv.get('mostrar_foto') else ""}>
+          <span class="slider"></span></label></div>
+        </div></details>
+        <details class="bloco"><summary>🖼️ Cartão de imagem</summary><div class="bloco-corpo">
+        <label>Mensagem de texto que vai junto da imagem</label>
+        <textarea name="bv_mensagem_texto" id="f-bv-mensagem-texto" maxlength="2000">{esc(bv.get('mensagem_texto',''))}</textarea>
+        {chips("f-bv-mensagem-texto")}
+        
+        <label>Imagem de fundo do cartão</label>
+        <input type="file" name="bv_cartao_fundo" id="f-bv-cartao-fundo" accept="image/*">
+        <div class="hint">Até 2 MB. Vazio mantém o atual.</div>
+        <label>Texto de cima do cartão</label>
+        <input type="text" name="bv_cartao_texto_cima" id="f-bv-cartao-cima" maxlength="100" value="{esc(bv.get('cartao_texto_cima',''))}">
+        {chips("f-bv-cartao-cima")}
+        <label>Texto de baixo do cartão</label>
+        <input type="text" name="bv_cartao_texto_baixo" id="f-bv-cartao-baixo" maxlength="200" value="{esc(bv.get('cartao_texto_baixo',''))}">
+        {chips("f-bv-cartao-baixo")}
+        
+        <label>Cor do texto do cartão</label>
+        <input type="color" name="bv_cartao_cor_texto" id="f-bv-cartao-cor" value="{esc(bv_cor_texto)}" style="height:48px;padding:4px">
+        
+        </div></details>
+        <details class="bloco"><summary>💌 Privado</summary><div class="bloco-corpo">
         <div class="row" style="margin-top:14px"><span>Mensagem no privado<small>Ela manda boas-vindas no privado do membro novo</small></span>
           <label class="switch"><input type="checkbox" name="bv_dm_ligado" id="f-bv-dm"{" checked" if bv.get('dm_ligado') else ""}>
           <span class="slider"></span></label></div>
@@ -517,15 +545,15 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             </div>
           </div>
         </div>
-        <div class="testbox">
-          <div class="prev-label" style="margin-top:0">🧪 Testar no servidor</div>
+        </div></details>
+        <details class="bloco" open><summary>🧪 Teste</summary><div class="bloco-corpo">
           <label>Canal do teste (ID ou nome do canal)</label>
           <input type="text" name="bv_teste_canal" id="f-bv-teste-canal" value="{esc(teste_canal)}" placeholder="ex.: bem-vindos">
-          <div class="hint">Ela manda a mensagem de boas-vindas de verdade nesse canal, usando você como membro de exemplo. Funciona mesmo com as boas-vindas desligadas.</div>
+          <div class="hint">Ela manda de verdade nesse canal, com você de exemplo.</div>
           <input type="hidden" name="acao" id="f-acao" value="">
           <button class="btn teste" type="submit" name="acao" value="teste" id="btn-teste">🧪 Enviar teste no servidor</button>
-          <div class="hint">Ao apertar, ele salva tudo como está na tela e pede o teste — ela manda em poucos segundos.</div>
-        </div>
+          <div class="hint">Salva como está na tela e manda em poucos segundos.</div>
+        </div></details>
       </section>
 
       <div class="hint" style="text-align:center;margin-top:16px">
