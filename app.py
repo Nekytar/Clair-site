@@ -30,7 +30,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-emojis-v11"
+VERSAO_SITE = "2026-12-29-perfil-completo-v12"
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
 
@@ -47,9 +47,13 @@ def hash_palavra_dono(texto):
 DEFAULT_CONFIG = {
     "perfil": {
         "nome": "Clair by sxsmi",
+        "nome_exibicao": "",
         "bio": "",
         "status": "dnd",
         "atividade": "filha de sxsmi 😈",
+        "emoji_status": "",
+        "stream_url": "",
+        "stream_texto": "",
         "foto_base64": "",
         "foto_mime": "",
         "banner_base64": "",
@@ -259,6 +263,13 @@ section.card{display:none}section.card.visivel{display:block}
 .pava img{width:100%;height:100%;object-fit:cover}
 .pdot{position:absolute;right:2px;bottom:4px;width:22px;height:22px;border-radius:50%;border:4px solid #232428;background:#f23f43}
 .pname{color:#f2f3f5;font-weight:700;font-size:1.25rem;margin-top:8px;word-wrap:break-word}
+.pusername{color:#b5bac1;font-size:.88rem;margin-top:1px;word-wrap:break-word}
+.pact img{width:18px;height:18px;object-fit:contain;vertical-align:-3px}
+.emoji-status-grade{display:flex;gap:6px;overflow-x:auto;padding:8px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.emoji-status-grade::-webkit-scrollbar{display:none}
+.emoji-status-grade button{flex:0 0 auto;background:#1c1418;border:1px solid #3a2328;border-radius:10px;padding:6px;cursor:pointer}
+.emoji-status-grade button:active,.emoji-status-grade button.escolhido{border-color:#e11d2e;background:#2b1418}
+.emoji-status-grade img{width:34px;height:34px;object-fit:contain;display:block}
 .pact{color:#b5bac1;font-size:.88rem;margin-top:2px;min-height:1.1em}
 .pbio{white-space:pre-wrap;font-size:.9rem;margin-top:10px;line-height:1.4;word-wrap:break-word}
 .off-note{color:#ffb3ba;font-size:.85rem;margin-top:8px;display:none}
@@ -326,6 +337,15 @@ border-radius:8px;padding:7px 4px;font-family:inherit;font-size:.74rem;cursor:po
 .emoji-item button:active{background:#8f1220;color:#fff}
 .fig-grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
 .fig-grid .emoji-item img{width:96px;height:96px}
+.recorte{margin:10px 0 4px}
+.recorte-palco{position:relative;overflow:hidden;border-radius:12px;background:#141013;border:1px solid #402a30;
+touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;margin:0 auto}
+.recorte-palco.foto{width:min(280px,80vw);aspect-ratio:1/1}
+.recorte-palco.banner{width:100%;aspect-ratio:3/1}
+.recorte-palco img{position:absolute;left:0;top:0;max-width:none;pointer-events:none;transform-origin:0 0}
+.recorte-mascara{position:absolute;inset:0;pointer-events:none;border:2px solid rgba(255,255,255,.85);border-radius:12px}
+.recorte-mascara.circulo{border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.55)}
+.recorte input[type=range]{width:100%;accent-color:#e11d2e;height:36px}
 @media(max-width:560px){.wrap{padding:12px 10px 110px}.card{padding:14px}h1{font-size:1.5rem;margin-top:14px}
 .sub{margin-bottom:14px}.bv-sticky{top:56px}}
 """
@@ -335,6 +355,7 @@ STATUS_OPTIONS = [
     ("idle", "🟡 Ausente"),
     ("dnd", "🔴 Não perturbe"),
     ("invisible", "⚫ Invisível"),
+    ("streaming", "🟣 Transmitindo (Twitch)"),
 ]
 
 FUNCOES = [
@@ -472,25 +493,53 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           <div class="pbody">
             <div class="pava-wrap"><div class="pava" id="pv-foto">🖤</div><div class="pdot" id="pv-dot"></div></div>
             <div class="pname" id="pv-nome"></div>
+            <div class="pusername" id="pv-username"></div>
             <div class="pact" id="pv-atividade"></div>
             <div class="pbio" id="pv-bio"></div>
           </div>
         </div>
-        <label>Nome dela</label>
+        <label>Nome de exibição (o nome grande do perfil)</label>
+        <input type="text" name="nome_exibicao" id="f-nome-exibicao" maxlength="32" value="{esc(p.get('nome_exibicao',''))}" placeholder="ex.: Clair 🖤">
+        <div class="hint">É o nome que aparece em destaque. Deixa vazio pra usar só o nome de usuário abaixo.</div>
+        <label>Nome de usuário (name tag)</label>
         <input type="text" name="nome" id="f-nome" maxlength="32" value="{esc(p.get('nome',''))}">
-        <div class="hint">O nome que aparece no Discord. O Discord limita trocas de nome seguidas.</div>
+        <div class="hint">O nome único dela no Discord. O Discord limita trocas seguidas: se travar, ela espera 1 hora e tenta de novo sozinha. O número antigo no final (tipo #1525) é do Discord e não dá pra tirar — bot mantém esse número.</div>
         <label>Foto de perfil</label>
         <input type="file" name="foto" id="f-foto" accept="image/*">
-        <div class="hint">Até 2 MB. Deixe vazio para manter a foto atual. A prévia mostra na hora.</div>
+        <div class="hint">Escolhe a imagem e arrasta pra posicionar no círculo, com zoom no slider ou na pinça. Só o recorte final é enviado, bem leve. Deixe vazio para manter a foto atual.</div>
+        <div class="recorte" id="editor-foto" style="display:none">
+          <div class="recorte-palco foto" id="palco-foto"><img id="recorte-img-foto" alt=""><div class="recorte-mascara circulo"></div></div>
+          <label>Zoom da foto</label>
+          <input type="range" id="zoom-foto" min="1" max="3" step="0.01" value="1">
+          <div class="hint">Arrasta a imagem com o dedo pra encaixar no círculo.</div>
+        </div>
         <label>Banner</label>
         <input type="file" name="banner" id="f-banner" accept="image/*">
-        <div class="hint">Até 2 MB. Deixe vazio para manter o banner atual.</div>
+        <div class="hint">Mesma coisa: arrasta e dá zoom pra encaixar no retângulo largo. Deixe vazio para manter o banner atual.</div>
+        <div class="recorte" id="editor-banner" style="display:none">
+          <div class="recorte-palco banner" id="palco-banner"><img id="recorte-img-banner" alt=""><div class="recorte-mascara"></div></div>
+          <label>Zoom do banner</label>
+          <input type="range" id="zoom-banner" min="1" max="3" step="0.01" value="1">
+          <div class="hint">Arrasta a imagem com o dedo pra encaixar no retângulo.</div>
+        </div>
         <label>Bio</label>
         <textarea name="bio" id="f-bio" maxlength="190">{esc(p.get('bio',''))}</textarea>
         <div class="hint">Texto que aparece no perfil dela.</div>
         <label>Status</label>
         <select name="status" id="f-status">{status_opts}</select>
-        <div class="hint">A bolinha colorida do lado da foto.</div>
+        <div class="hint">A bolinha colorida do lado da foto. Transmitindo deixa a bolinha roxa, igual live na Twitch.</div>
+        <div id="stream-campos" style="display:none">
+          <label>Link da Twitch</label>
+          <input type="text" name="stream_url" id="f-stream-url" maxlength="200" value="{esc(p.get('stream_url',''))}" placeholder="https://twitch.tv/seucanal">
+          <div class="hint">Precisa ser link da Twitch de verdade, senão o Discord recusa a bolinha roxa.</div>
+          <label>Texto da transmissão</label>
+          <input type="text" name="stream_texto" id="f-stream-texto" maxlength="128" value="{esc(p.get('stream_texto',''))}" placeholder="ex.: ao vivo com a Clair 🖤">
+          <div class="hint">Aparece como o título da live embaixo do nome dela.</div>
+        </div>
+        <label>Emoji do status</label>
+        <input type="text" name="emoji_status" id="f-emoji-status" maxlength="100" value="{esc(p.get('emoji_status',''))}" placeholder="ex.: 😈 ou toca num emoji abaixo">
+        <div class="emoji-status-grade" id="emoji-status-grade"></div>
+        <div class="hint">Emoji comum digitado ou um dos emojis dos servidores dela, tocando na fileira. Vai junto do texto de atividade. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>
         <label>Texto de atividade</label>
         <input type="text" name="atividade" id="f-atividade" maxlength="128" value="{esc(p.get('atividade',''))}">
         <div class="hint">Frasezinha embaixo do nome dela.</div>
@@ -687,12 +736,32 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     function escHtml(t){{var d=document.createElement("div");d.textContent=t||"";return d.innerHTML}}
     function setAvatar(el,src){{el.innerHTML = src ? '<img src="'+src+'" alt="">' : "🖤"}}
     var fotoSrc=FOTO_ATUAL, bannerSrc=BANNER_ATUAL, cartaoSrc=CARTAO_ATUAL;
-    var CORES={{online:"#23a55a",idle:"#f0b232",dnd:"#f23f43",invisible:"#80848e"}};
+    var CORES={{online:"#23a55a",idle:"#f0b232",dnd:"#f23f43",invisible:"#80848e",streaming:"#9146ff"}};
+    function emojiStatusHtml(){{
+      var v=($("f-emoji-status").value||"").trim(); if(!v) return "";
+      var m=v.match(/^<a?:[^:>]+:(\\d+)>$/);
+      if(m){{
+        var item=((typeof EMOJIS_ESTADO!=="undefined"&&EMOJIS_ESTADO.emojis)||[])
+          .filter(function(x){{return x.id===m[1]}})[0];
+        if(item) return '<img src="'+escHtml(item.url)+'" alt=""> ';
+        return "";
+      }}
+      return escHtml(v)+" ";
+    }}
     function atualizar(){{
-      var nome=$("f-nome").value||"Clair";
+      var username=$("f-nome").value||"Clair";
+      var nome=($("f-nome-exibicao").value||"").trim()||username;
       $("pv-nome").textContent=nome; $("pv-dnome").textContent=nome; $("pv-dm-nome").textContent=nome;
       $("pv-cartao-dnome").textContent=nome;
-      $("pv-atividade").textContent=$("f-atividade").value;
+      $("pv-username").textContent=username+"#1525";
+      var transmitindo=$("f-status").value==="streaming";
+      $("stream-campos").style.display=transmitindo?"block":"none";
+      if(transmitindo){{
+        $("pv-atividade").innerHTML="🟣 Transmitindo: "+
+          escHtml(($("f-stream-texto").value||"").trim()||$("f-atividade").value||"ao vivo");
+      }}else{{
+        $("pv-atividade").innerHTML=emojiStatusHtml()+escHtml($("f-atividade").value);
+      }}
       $("pv-bio").textContent=$("f-bio").value;
       $("pv-dot").style.background=CORES[$("f-status").value]||CORES.dnd;
       setAvatar($("pv-foto"),fotoSrc); setAvatar($("pv-davatar"),fotoSrc); setAvatar($("pv-dm-avatar"),fotoSrc);
@@ -767,9 +836,129 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       var f=input.files&&input.files[0]; if(!f) return;
       comprimir(input,f,cb);
     }})}}
-    lerArquivo($("f-foto"),function(v){{fotoSrc=v}});
-    lerArquivo($("f-banner"),function(v){{bannerSrc=v}});
     lerArquivo($("f-bv-cartao-fundo"),function(v){{cartaoSrc=v}});
+    // ----- Editor de recorte (foto circular e banner largo) -----
+    // Arrastar com o dedo/mouse, zoom no slider ou na pinça. O recorte
+    // final é gerado no navegador e substitui o arquivo: só ele é
+    // enviado, leve, do encaixe exato que ele viu.
+    function editorRecorte(cfg){{
+      var input=$(cfg.input), editor=$(cfg.editor), palco=$(cfg.palco),
+          img=$(cfg.img), zoom=$(cfg.zoom);
+      var natW=0, natH=0, escala=1, ox=0, oy=0, timer=null;
+      var ponteiros={{}}, pincaDist=0;
+      function base(){{
+        var r=palco.getBoundingClientRect();
+        return {{w:r.width,h:r.height,
+                 s:Math.max(r.width/natW,r.height/natH)}};
+      }}
+      function limitar(){{
+        var b=base(), w=natW*b.s*escala, h=natH*b.s*escala;
+        ox=Math.min(0,Math.max(b.w-w,ox));
+        oy=Math.min(0,Math.max(b.h-h,oy));
+      }}
+      function desenhar(){{
+        var b=base();
+        img.style.width=(natW*b.s*escala)+"px";
+        img.style.height=(natH*b.s*escala)+"px";
+        img.style.transform="translate("+ox+"px,"+oy+"px)";
+      }}
+      function aplicar(){{
+        if(!natW) return;
+        var b=base(), k=b.s*escala;
+        var c=document.createElement("canvas");
+        c.width=cfg.outW; c.height=cfg.outH;
+        c.getContext("2d").drawImage(img,
+          -ox/k,-oy/k,b.w/k,b.h/k,0,0,cfg.outW,cfg.outH);
+        var dataUrl=c.toDataURL("image/jpeg",0.88);
+        cfg.preview(dataUrl); atualizar();
+        c.toBlob(function(blob){{
+          if(!blob) return;
+          try{{
+            var dt=new DataTransfer();
+            dt.items.add(new File([blob],cfg.arquivo,{{type:"image/jpeg"}}));
+            input.files=dt.files;
+          }}catch(e){{}}
+        }},"image/jpeg",0.88);
+      }}
+      function agendarAplicar(){{
+        if(timer) clearTimeout(timer);
+        timer=setTimeout(aplicar,250);
+      }}
+      input.addEventListener("change",function(){{
+        var f=input.files&&input.files[0]; if(!f) return;
+        var url=URL.createObjectURL(f), teste=new Image();
+        teste.onload=function(){{
+          natW=teste.naturalWidth; natH=teste.naturalHeight;
+          escala=1; zoom.value="1";
+          editor.style.display="block";
+          img.src=url;
+          // Espera o palco ter tamanho na tela pra centralizar.
+          requestAnimationFrame(function(){{
+            var b=base();
+            ox=(b.w-natW*b.s)/2; oy=(b.h-natH*b.s)/2;
+            limitar(); desenhar(); aplicar();
+          }});
+        }};
+        teste.onerror=function(){{
+          // Sem conseguir abrir no editor: caminho antigo (comprime).
+          comprimir(input,f,function(v){{cfg.preview(v)}});
+        }};
+        teste.src=url;
+      }});
+      zoom.addEventListener("input",function(){{
+        var b=base(), cx=b.w/2, cy=b.h/2, antes=escala;
+        escala=parseFloat(zoom.value)||1;
+        ox=cx-(cx-ox)*(escala/antes); oy=cy-(cy-oy)*(escala/antes);
+        limitar(); desenhar(); agendarAplicar();
+      }});
+      palco.addEventListener("pointerdown",function(e){{
+        palco.setPointerCapture(e.pointerId);
+        ponteiros[e.pointerId]={{x:e.clientX,y:e.clientY}};
+        var ids=Object.keys(ponteiros);
+        if(ids.length===2){{
+          var a=ponteiros[ids[0]], d=ponteiros[ids[1]];
+          pincaDist=Math.hypot(a.x-d.x,a.y-d.y);
+        }}
+        e.preventDefault();
+      }});
+      palco.addEventListener("pointermove",function(e){{
+        var p=ponteiros[e.pointerId]; if(!p) return;
+        var ids=Object.keys(ponteiros);
+        if(ids.length===2){{
+          ponteiros[e.pointerId]={{x:e.clientX,y:e.clientY}};
+          var a=ponteiros[ids[0]], d=ponteiros[ids[1]];
+          var dist=Math.hypot(a.x-d.x,a.y-d.y);
+          if(pincaDist>0 && dist>0){{
+            var b=base(), cx=b.w/2, cy=b.h/2, antes=escala;
+            escala=Math.min(3,Math.max(1,escala*dist/pincaDist));
+            zoom.value=String(escala);
+            ox=cx-(cx-ox)*(escala/antes); oy=cy-(cy-oy)*(escala/antes);
+            limitar(); desenhar();
+          }}
+          pincaDist=dist;
+        }}else{{
+          ox+=e.clientX-p.x; oy+=e.clientY-p.y;
+          ponteiros[e.pointerId]={{x:e.clientX,y:e.clientY}};
+          limitar(); desenhar();
+        }}
+        e.preventDefault();
+      }});
+      function soltar(e){{
+        delete ponteiros[e.pointerId];
+        if(!Object.keys(ponteiros).length) agendarAplicar();
+      }}
+      palco.addEventListener("pointerup",soltar);
+      palco.addEventListener("pointercancel",soltar);
+      window.addEventListener("resize",function(){{
+        if(natW && editor.style.display!=="none"){{limitar();desenhar()}}
+      }});
+    }}
+    editorRecorte({{input:"f-foto",editor:"editor-foto",palco:"palco-foto",
+      img:"recorte-img-foto",zoom:"zoom-foto",outW:512,outH:512,
+      arquivo:"foto-clair.jpg",preview:function(v){{fotoSrc=v}}}});
+    editorRecorte({{input:"f-banner",editor:"editor-banner",palco:"palco-banner",
+      img:"recorte-img-banner",zoom:"zoom-banner",outW:960,outH:320,
+      arquivo:"banner-clair.jpg",preview:function(v){{bannerSrc=v}}}});
     document.querySelectorAll(".varchip").forEach(function(b){{
       b.addEventListener("click",function(){{
         var campo=$(b.dataset.target); if(!campo) return;
@@ -919,7 +1108,24 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         (item.animado?'<div class="eanim">animado</div>':"")+
         '<div class="eserv">'+escHtml(item.servidor||"")+'</div>'+botoes+'</div>';
     }}
+    function renderStatusEmojis(){{
+      var grade=$("emoji-status-grade"); if(!grade) return;
+      var atual=($("f-emoji-status").value||"").trim();
+      grade.innerHTML=(EMOJIS_ESTADO.emojis||[]).slice(0,80).map(function(x){{
+        return '<button type="button" title="'+escHtml(x.nome)+'" data-codigo-status="'+
+          escHtml(x.codigo||"")+'"'+(x.codigo===atual?' class="escolhido"':"")+
+          '><img src="'+escHtml(x.url)+'" alt="'+escHtml(x.nome)+'" loading="lazy"></button>';
+      }}).join("");
+    }}
+    $("emoji-status-grade").addEventListener("click",function(e){{
+      var b=e.target.closest("button[data-codigo-status]"); if(!b) return;
+      var campo=$("f-emoji-status");
+      campo.value=(campo.value.trim()===b.dataset.codigoStatus)?"":b.dataset.codigoStatus;
+      campo.dispatchEvent(new Event("input",{{bubbles:true}}));
+      renderStatusEmojis(); atualizar();
+    }});
     function renderEmojis(){{
+      renderStatusEmojis();
       var busca=($("emoji-busca").value||"").toLowerCase();
       var emojis=(EMOJIS_ESTADO.emojis||[]).filter(function(x){{
         return !busca || (x.nome||"").toLowerCase().indexOf(busca)>=0;}});
@@ -1366,6 +1572,30 @@ class Handler(BaseHTTPRequestHandler):
             fields, files = parse_multipart(body, self.headers.get("Content-Type", ""))
             cfg = load_config()
 
+            # Transmissão: o Discord só aceita link da Twitch (ou YouTube)
+            # pra bolinha roxa. Erro exato aqui, antes de salvar qualquer
+            # coisa, em vez de salvar e ela recusar em silêncio depois.
+            import re as _re_perfil
+            if fields.get("status", "").strip() == "streaming":
+                stream_url = fields.get("stream_url", "").strip()
+                if not _re_perfil.fullmatch(
+                        r"https?://(www\.)?(twitch\.tv|youtube\.com|youtu\.be)/\S+",
+                        stream_url):
+                    erro_stream = ("Link de transmissão inválido: cola um link "
+                                   "da Twitch, tipo https://twitch.tv/seucanal")
+                    if via_fetch:
+                        return self.send_json({"ok": False, "erro": erro_stream}, 400)
+                    return self.send_html(
+                        dashboard_page(cfg, erro=erro_stream), 400)
+            emoji_status = fields.get("emoji_status", "").strip()
+            if emoji_status.startswith("<") and not _re_perfil.fullmatch(
+                    r"<a?:[A-Za-z0-9_]{2,32}:\d+>", emoji_status):
+                erro_emoji = ("Emoji do status inválido: digita um emoji comum "
+                              "(tipo 😈) ou toca num emoji da fileira.")
+                if via_fetch:
+                    return self.send_json({"ok": False, "erro": erro_emoji}, 400)
+                return self.send_html(dashboard_page(cfg, erro=erro_emoji), 400)
+
             for campo, chave in (("foto", "foto"), ("banner", "banner")):
                 filename, mime, data = files.get(campo, ("", "", b""))
                 if filename and data:
@@ -1387,10 +1617,14 @@ class Handler(BaseHTTPRequestHandler):
                     cfg["perfil"][chave + "_mime"] = mime
 
             cfg["perfil"]["nome"] = fields.get("nome", "").strip()[:32] or cfg["perfil"]["nome"]
+            cfg["perfil"]["nome_exibicao"] = fields.get("nome_exibicao", "").strip()[:32]
             cfg["perfil"]["bio"] = fields.get("bio", "").strip()[:190]
             status = fields.get("status", "dnd")
             cfg["perfil"]["status"] = status if status in dict(STATUS_OPTIONS) else "dnd"
             cfg["perfil"]["atividade"] = fields.get("atividade", "").strip()[:128]
+            cfg["perfil"]["emoji_status"] = emoji_status[:100]
+            cfg["perfil"]["stream_url"] = fields.get("stream_url", "").strip()[:200]
+            cfg["perfil"]["stream_texto"] = fields.get("stream_texto", "").strip()[:128]
 
             for key, _label, _desc in FUNCOES:
                 cfg["funcoes"][key] = ("funcao_" + key) in fields
