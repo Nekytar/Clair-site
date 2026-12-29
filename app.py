@@ -55,6 +55,17 @@ DEFAULT_CONFIG = {
         "mute_minutos": [2, 3, 4, 5],
         "banir_na_vez": 5,
     },
+    "bem_vindos": {
+        "ligado": False,
+        "canal": "",
+        "titulo": "Bem-vindo(a), {membro}! 🖤",
+        "mensagem": "Você entrou no {servidor}. Agora somos {quantidade} membros. Fica à vontade!",
+        "cor": "#e11d2e",
+        "rodape": "Clair • boas-vindas",
+        "mostrar_foto": True,
+        "dm_ligado": False,
+        "dm_mensagem": "Oi, {membro}! Bem-vindo(a) ao {servidor} 🖤",
+    },
     "atualizado_em": "",
 }
 
@@ -116,7 +127,7 @@ h1{font-size:2rem;letter-spacing:.35em;text-align:center;margin:28px 0 4px;color
 box-shadow:0 8px 30px rgba(0,0,0,.6)}
 .card h2{margin:0 0 16px;font-size:1.05rem;letter-spacing:.25em;text-transform:uppercase;color:#e8b4b8;font-weight:normal}
 label{display:block;margin:14px 0 6px;color:#cbb9ba;font-size:.92rem}
-input[type=text],textarea,select{width:100%;background:#141013;border:1px solid #402a30;color:#f2eaea;
+input[type=text],textarea,select,input[type=color]{width:100%;background:#141013;border:1px solid #402a30;color:#f2eaea;
 border-radius:9px;padding:11px 12px;font-size:1rem;font-family:inherit}
 textarea{min-height:84px;resize:vertical}
 input[type=file]{color:#cbb9ba;font-size:.9rem}
@@ -193,6 +204,7 @@ def esc(v):
 
 def dashboard_page(cfg, msg="", erro=""):
     p, f, m = cfg["perfil"], cfg["funcoes"], cfg["moderacao"]
+    bv = cfg.get("bem_vindos") or {}
     notice = ""
     if msg:
         notice = f'<div class="msg ok">{esc(msg)}</div>'
@@ -272,6 +284,32 @@ def dashboard_page(cfg, msg="", erro=""):
         <input type="text" name="mutes" value="{esc(mutes_txt)}">
         <label>Banir na vez número</label>
         <input type="text" name="banir_na_vez" inputmode="numeric" value="{esc(m.get('banir_na_vez',5))}">
+      </section>
+
+      <section class="card"><h2>Bem-vindos</h2>
+        <div class="row"><span>Boas-vindas ligadas<small>Quando alguém novo entrar no servidor</small></span>
+          <label class="switch"><input type="checkbox" name="bv_ligado"{" checked" if bv.get('ligado') else ""}>
+          <span class="slider"></span></label></div>
+        <label>Canal de boas-vindas (ID ou nome do canal)</label>
+        <input type="text" name="bv_canal" value="{esc(bv.get('canal',''))}" placeholder="ex.: bem-vindos">
+        <label>Título do embed</label>
+        <input type="text" name="bv_titulo" maxlength="256" value="{esc(bv.get('titulo',''))}">
+        <label>Mensagem do embed</label>
+        <textarea name="bv_mensagem" maxlength="2000">{esc(bv.get('mensagem',''))}</textarea>
+        <div class="hint">Variáveis: {{membro}} marca a pessoa, {{servidor}} nome do servidor, {{quantidade}} total de membros.</div>
+        <label>Cor do embed</label>
+        <input type="color" name="bv_cor" value="{esc(bv.get('cor','#e11d2e'))}" style="height:48px;padding:4px">
+        <label>Texto do rodapé</label>
+        <input type="text" name="bv_rodape" maxlength="256" value="{esc(bv.get('rodape',''))}">
+        <div class="row"><span>Mostrar foto do membro<small>Foto de perfil dele dentro do embed</small></span>
+          <label class="switch"><input type="checkbox" name="bv_foto"{" checked" if bv.get('mostrar_foto') else ""}>
+          <span class="slider"></span></label></div>
+        <div class="row"><span>Mensagem no privado<small>Ela manda boas-vindas no privado do membro novo</small></span>
+          <label class="switch"><input type="checkbox" name="bv_dm_ligado"{" checked" if bv.get('dm_ligado') else ""}>
+          <span class="slider"></span></label></div>
+        <label>Texto da mensagem no privado</label>
+        <textarea name="bv_dm_mensagem" maxlength="2000">{esc(bv.get('dm_mensagem',''))}</textarea>
+        <div class="hint">Valem as mesmas variáveis: {{membro}}, {{servidor}}, {{quantidade}}.</div>
       </section>
 
       <button class="btn" type="submit">Salvar</button>
@@ -464,6 +502,20 @@ class Handler(BaseHTTPRequestHandler):
                 cfg["moderacao"]["banir_na_vez"] = max(1, min(20, int(fields.get("banir_na_vez", "5"))))
             except ValueError:
                 pass
+
+            import re as _re
+            cor = fields.get("bv_cor", "#e11d2e").strip()
+            cfg["bem_vindos"] = {
+                "ligado": "bv_ligado" in fields,
+                "canal": fields.get("bv_canal", "").strip()[:100],
+                "titulo": fields.get("bv_titulo", "").strip()[:256],
+                "mensagem": fields.get("bv_mensagem", "").strip()[:2000],
+                "cor": cor if _re.fullmatch(r"#[0-9a-fA-F]{6}", cor) else "#e11d2e",
+                "rodape": fields.get("bv_rodape", "").strip()[:256],
+                "mostrar_foto": "bv_foto" in fields,
+                "dm_ligado": "bv_dm_ligado" in fields,
+                "dm_mensagem": fields.get("bv_dm_mensagem", "").strip()[:2000],
+            }
 
             save_config(cfg)
             return self.redirect("/?salvo=1")
