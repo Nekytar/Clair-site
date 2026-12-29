@@ -28,7 +28,14 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-rascunho-v8"
+VERSAO_SITE = "2026-12-29-palavra-dono-v9"
+# Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
+PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
+
+
+def hash_palavra_dono(texto):
+    normalizado = " ".join(str(texto).split()).lower()
+    return hashlib.sha256((PALAVRA_DONO_SALT + normalizado).encode()).hexdigest()
 
 DEFAULT_CONFIG = {
     "perfil": {
@@ -50,6 +57,7 @@ DEFAULT_CONFIG = {
         "aviso_servidor_novo": True,
     },
     "autorizados": [],  # lista de {"id": "...", "nome": "..."}
+    "palavra_dono_hash": "",  # só o hash; vazio = recurso desligado
     "moderacao": {
         "palavras_bloqueadas": [],
         "apagar_mensagem": True,
@@ -425,6 +433,12 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <label>Uma pessoa por linha: ID do Discord e, se quiser, o nome</label>
         <textarea name="autorizados" placeholder="123456789012345678 Maria">{esc(autorizados_txt)}</textarea>
         <div class="hint">Você, Gabriel, sempre pode. Aqui vão só as outras pessoas. O ID você pega tocando no perfil da pessoa com o Modo Desenvolvedor ligado.</div>
+        <label>Palavra secreta do dono (só no privado dela)</label>
+        <input type="password" name="palavra_dono" id="f-palavra-dono" autocomplete="off" maxlength="100" placeholder="{"Já tem palavra definida — digita só pra trocar" if cfg.get("palavra_dono_hash") else "Nenhuma palavra definida"}">
+        <div class="hint">{"✅ Já existe uma palavra definida. Deixa vazio pra manter a mesma." if cfg.get("palavra_dono_hash") else "Nenhuma palavra definida ainda."} Quem mandar essa palavra no privado dela é reconhecido como você por 1 hora, e ela te avisa na conta principal. A palavra não fica guardada aqui, só uma impressão dela.</div>
+        <div class="row"><span>Apagar a palavra secreta<small>Desliga esse reconhecimento</small></span>
+          <label class="switch"><input type="checkbox" name="palavra_dono_apagar">
+          <span class="slider"></span></label></div>
       </section>
 
       <section class="{cls_sec('moderacao')}" id="aba-moderacao"><h2>Moderação</h2>
@@ -810,7 +824,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     function camposRascunho(){{
       return Array.prototype.slice.call(
         document.querySelectorAll("#form input, #form textarea, #form select"))
-        .filter(function(el){{return el.name && el.type!=="file" && el.type!=="hidden"}});
+        .filter(function(el){{return el.name && el.type!=="file" && el.type!=="hidden" && el.type!=="password"}});
     }}
     function salvarRascunho(){{
       try{{
@@ -1134,6 +1148,13 @@ class Handler(BaseHTTPRequestHandler):
                     {"id": partes[0], "nome": partes[1].strip() if len(partes) > 1 else ""}
                 )
             cfg["autorizados"] = autorizados
+
+            # Palavra secreta do dono: guarda só o hash, nunca o texto.
+            # Campo vazio mantém a atual; a chavinha apaga (desliga).
+            if "palavra_dono_apagar" in fields:
+                cfg["palavra_dono_hash"] = ""
+            elif fields.get("palavra_dono", "").strip():
+                cfg["palavra_dono_hash"] = hash_palavra_dono(fields["palavra_dono"])
 
             cfg["moderacao"]["palavras_bloqueadas"] = [
                 p.strip() for p in fields.get("palavras", "").splitlines() if p.strip()
