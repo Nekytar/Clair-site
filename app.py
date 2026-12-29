@@ -26,8 +26,8 @@ CLAIR_TOKEN = os.environ.get("CLAIR_TOKEN", "")
 SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
-MAX_BODY_BYTES = 6 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-aba-fixa-v2"
+MAX_BODY_BYTES = 9 * 1024 * 1024
+VERSAO_SITE = "2026-12-29-cartao-convites-v3"
 
 DEFAULT_CONFIG = {
     "perfil": {
@@ -64,6 +64,13 @@ DEFAULT_CONFIG = {
         "cor": "#e11d2e",
         "rodape": "Clair • boas-vindas",
         "mostrar_foto": True,
+        "estilo": "embed",
+        "mensagem_texto": "💌 {membro} você é o {quantidade}º membro em {servidor}! 🎉",
+        "cartao_fundo_base64": "",
+        "cartao_fundo_mime": "",
+        "cartao_texto_cima": "bem vindo",
+        "cartao_texto_baixo": "Uma pessoinha acabou de entrar",
+        "cartao_cor_texto": "#ffffff",
         "dm_ligado": False,
         "dm_mensagem": "Oi, {membro}! Bem-vindo(a) ao {servidor} 🖤",
         "teste": {"id": 0, "canal": "", "quando": ""},
@@ -192,6 +199,24 @@ section.card{display:none}section.card.visivel{display:block}
 .off-note{color:#ffb3ba;font-size:.85rem;margin-top:8px;display:none}
 .testbox{margin-top:22px;border:1px dashed #7d1a28;border-radius:12px;padding:16px;background:rgba(61,10,16,.35)}
 .btn.teste{background:linear-gradient(180deg,#2b2d31,#1e1f22);border:1px solid #e11d2e;color:#ffb3ba;margin-top:14px}
+.wcard{position:relative;aspect-ratio:2/1;width:100%;max-width:560px;border-radius:12px;overflow:hidden;margin-top:8px;
+background:linear-gradient(135deg,#16060a 0%,#3d0a10 45%,#8f1220 100%);background-size:cover;background-position:center;
+display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2%;text-align:center;
+font-family:'Segoe UI',Helvetica,Arial,sans-serif;padding:4% 6%;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.wcard:before{content:"";position:absolute;inset:0;background:rgba(0,0,0,.28)}
+.wcard>*{position:relative;z-index:1;text-shadow:0 2px 10px rgba(0,0,0,.75);max-width:100%}
+.wcard-cima{font-size:clamp(1.5rem,6vw,2.6rem);font-weight:800;line-height:1.05;word-wrap:break-word}
+.wcard-foto{width:clamp(64px,16vw,104px);height:clamp(64px,16vw,104px);border-radius:50%;border:4px solid #fff;
+background:#5865f2;display:flex;align-items:center;justify-content:center;font-size:clamp(1.8rem,5vw,2.8rem);
+box-shadow:0 6px 22px rgba(0,0,0,.55);flex:none}
+.wcard-nome{font-size:clamp(1.15rem,4vw,1.7rem);font-weight:700;line-height:1.1;word-wrap:break-word}
+.wcard-baixo{font-size:clamp(.85rem,2.8vw,1.1rem);line-height:1.2;word-wrap:break-word}
+.dtexto{white-space:pre-wrap;word-wrap:break-word;font-size:.95rem;line-height:1.4;margin-top:2px}
+.varchips{margin:8px 0 2px}
+.varchips .vc-hint{color:#9a8285;font-size:.82rem;margin-bottom:6px}
+.varchip{background:#1c1418;color:#e8b4b8;border:1px solid #7d1a28;border-radius:999px;padding:7px 12px;
+margin:0 6px 6px 0;font-family:inherit;font-size:.85rem;cursor:pointer}
+.varchip:active{background:#8f1220;color:#fff}
 """
 
 STATUS_OPTIONS = [
@@ -280,6 +305,26 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
 
     foto_src = f"data:{esc(p.get('foto_mime') or 'image/png')};base64,{p['foto_base64']}" if p.get("foto_base64") else ""
     banner_src = f"data:{esc(p.get('banner_mime') or 'image/png')};base64,{p['banner_base64']}" if p.get("banner_base64") else ""
+    cartao_src = f"data:{esc(bv.get('cartao_fundo_mime') or 'image/png')};base64,{bv['cartao_fundo_base64']}" if bv.get("cartao_fundo_base64") else ""
+    bv_estilo = bv.get("estilo") if bv.get("estilo") in ("embed", "imagem", "ambos") else "embed"
+    bv_cor_texto = bv.get("cartao_cor_texto") or "#ffffff"
+    if not (isinstance(bv_cor_texto, str) and len(bv_cor_texto) == 7 and bv_cor_texto.startswith("#")):
+        bv_cor_texto = "#ffffff"
+    ajuda_vars = "Toque para colocar na mensagem — ela troca sozinha quando alguém entrar."
+    var_chips = [
+        ("Nome de quem entrou", "{membro}"),
+        ("Quem convidou", "{convidado_por}"),
+        ("Quantos convites", "{convites}"),
+        ("Hora", "{hora}"),
+        ("Servidor", "{servidor}"),
+        ("Quantidade de membros", "{quantidade}"),
+    ]
+    def chips(alvo):
+        botoes = "".join(
+            f'<button type="button" class="varchip" data-target="{alvo}" data-var="{esc(var)}">{esc(rotulo)}</button>'
+            for rotulo, var in var_chips
+        )
+        return f'<div class="varchips"><div class="vc-hint">{esc(ajuda_vars)}</div>{botoes}</div>'
     toast = (f'<div class="toast" id="toast">✓ {esc(msg)}</div>' if msg else '<div class="toast" id="toast" style="display:none"></div>')
     teste_cfg = bv.get("teste") or {}
     teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
@@ -376,20 +421,47 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <label>Canal de boas-vindas (ID ou nome do canal)</label>
         <input type="text" name="bv_canal" id="f-bv-canal" value="{esc(bv.get('canal',''))}" placeholder="ex.: bem-vindos">
         <div class="hint">Onde a mensagem de boas-vindas vai aparecer.</div>
+        <label>Estilo das boas-vindas</label>
+        <select name="bv_estilo" id="f-bv-estilo">
+          <option value="embed"{" selected" if bv_estilo == "embed" else ""}>Embed (caixinha colorida)</option>
+          <option value="imagem"{" selected" if bv_estilo == "imagem" else ""}>Imagem (cartão bonito)</option>
+          <option value="ambos"{" selected" if bv_estilo == "ambos" else ""}>Os dois</option>
+        </select>
+        <div class="hint">Embed é a caixinha colorida. Imagem é o cartão com foto, igual ao do ProBot. Os dois manda os dois juntos.</div>
         <label>Título do embed</label>
         <input type="text" name="bv_titulo" id="f-bv-titulo" maxlength="256" value="{esc(bv.get('titulo',''))}">
+        {chips("f-bv-titulo")}
         <label>Mensagem do embed</label>
         <textarea name="bv_mensagem" id="f-bv-mensagem" maxlength="2000">{esc(bv.get('mensagem',''))}</textarea>
-        <div class="hint">Variáveis: {{membro}} marca a pessoa, {{servidor}} nome do servidor, {{quantidade}} total de membros.</div>
+        {chips("f-bv-mensagem")}
         <label>Cor do embed</label>
         <input type="color" name="bv_cor" id="f-bv-cor" value="{esc(bv.get('cor','#e11d2e'))}" style="height:48px;padding:4px">
         <div class="hint">A barrinha colorida do lado da mensagem.</div>
         <label>Texto do rodapé</label>
         <input type="text" name="bv_rodape" id="f-bv-rodape" maxlength="256" value="{esc(bv.get('rodape',''))}">
+        {chips("f-bv-rodape")}
         <div class="row"><span>Mostrar foto do membro<small>Foto de perfil dele dentro do embed</small></span>
           <label class="switch"><input type="checkbox" name="bv_foto" id="f-bv-foto"{" checked" if bv.get('mostrar_foto') else ""}>
           <span class="slider"></span></label></div>
-        <div class="prev-label">Prévia — como fica no Discord</div>
+        <label>Mensagem de texto que vai junto da imagem</label>
+        <textarea name="bv_mensagem_texto" id="f-bv-mensagem-texto" maxlength="2000">{esc(bv.get('mensagem_texto',''))}</textarea>
+        {chips("f-bv-mensagem-texto")}
+        <div class="hint">Esse texto aparece no canal, junto do cartão.</div>
+        <label>Imagem de fundo do cartão</label>
+        <input type="file" name="bv_cartao_fundo" id="f-bv-cartao-fundo" accept="image/*">
+        <div class="hint">Até 2 MB. Deixe vazio para manter o fundo atual. Sem fundo, ela usa um degradê escuro com vermelho. A prévia mostra na hora.</div>
+        <label>Texto de cima do cartão</label>
+        <input type="text" name="bv_cartao_texto_cima" id="f-bv-cartao-cima" maxlength="100" value="{esc(bv.get('cartao_texto_cima',''))}">
+        {chips("f-bv-cartao-cima")}
+        <label>Texto de baixo do cartão</label>
+        <input type="text" name="bv_cartao_texto_baixo" id="f-bv-cartao-baixo" maxlength="200" value="{esc(bv.get('cartao_texto_baixo',''))}">
+        {chips("f-bv-cartao-baixo")}
+        <div class="hint">No cartão, o nome de quem entrou aparece só o nome, sem o @.</div>
+        <label>Cor do texto do cartão</label>
+        <input type="color" name="bv_cartao_cor_texto" id="f-bv-cartao-cor" value="{esc(bv_cor_texto)}" style="height:48px;padding:4px">
+        <div class="hint">A cor das letras escritas no cartão.</div>
+        <div id="pv-embed-wrap">
+        <div class="prev-label">Prévia do embed — como fica no Discord</div>
         <div class="discord">
           <div class="chan" id="pv-canal"># bem-vindos</div>
           <div class="dmsg">
@@ -407,12 +479,32 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             </div>
           </div>
         </div>
+        </div>
+        <div id="pv-cartao-wrap">
+          <div class="prev-label">Prévia do cartão — como fica no Discord</div>
+          <div class="discord">
+            <div class="chan" id="pv-canal-cartao"># bem-vindos</div>
+            <div class="dmsg">
+              <div class="davatar" id="pv-cartao-avatar">🖤</div>
+              <div style="min-width:0;flex:1">
+                <span class="dname" id="pv-cartao-dnome">Clair</span><span class="appbadge">APP</span><span class="dtime">hoje às 14:32</span>
+                <div class="dtexto" id="pv-texto-imagem"></div>
+                <div class="wcard" id="pv-cartao">
+                  <div class="wcard-cima" id="pv-cartao-cima"></div>
+                  <div class="wcard-foto" id="pv-cartao-foto">👤</div>
+                  <div class="wcard-nome" id="pv-cartao-nome">NovoMembro</div>
+                  <div class="wcard-baixo" id="pv-cartao-baixo"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="row" style="margin-top:14px"><span>Mensagem no privado<small>Ela manda boas-vindas no privado do membro novo</small></span>
           <label class="switch"><input type="checkbox" name="bv_dm_ligado" id="f-bv-dm"{" checked" if bv.get('dm_ligado') else ""}>
           <span class="slider"></span></label></div>
         <label>Texto da mensagem no privado</label>
         <textarea name="bv_dm_mensagem" id="f-bv-dm-msg" maxlength="2000">{esc(bv.get('dm_mensagem',''))}</textarea>
-        <div class="hint">Valem as mesmas variáveis: {{membro}}, {{servidor}}, {{quantidade}}.</div>
+        {chips("f-bv-dm-msg")}
         <div id="pv-dm-wrap">
           <div class="prev-label">Prévia do privado</div>
           <div class="dmp">
@@ -442,28 +534,48 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       <div class="savebar"><button class="btn" type="submit" id="btn-salvar">💾 Salvar</button></div>
     </form>
     <script>
-    var FOTO_ATUAL = "{foto_src}", BANNER_ATUAL = "{banner_src}";
+    var FOTO_ATUAL = "{foto_src}", BANNER_ATUAL = "{banner_src}", CARTAO_ATUAL = "{cartao_src}";
     function $(id){{return document.getElementById(id)}}
     function vars(t){{return (t||"").split("{{membro}}").join('<span class="mention">@NovoMembro</span>')
-      .split("{{servidor}}").join("My World Maiden").split("{{quantidade}}").join("42")}}
+      .split("{{servidor}}").join("My World Maiden").split("{{quantidade}}").join("42")
+      .split("{{convidado_por}}").join('<span class="mention">@Gabriel</span>')
+      .split("{{convites}}").join("7").split("{{hora}}").join("14:32")}}
+    function varsCartao(t){{return (t||"").split("{{membro}}").join("NovoMembro")
+      .split("{{servidor}}").join("My World Maiden").split("{{quantidade}}").join("42")
+      .split("{{convidado_por}}").join("@Gabriel")
+      .split("{{convites}}").join("7").split("{{hora}}").join("14:32")}}
     function escHtml(t){{var d=document.createElement("div");d.textContent=t||"";return d.innerHTML}}
     function setAvatar(el,src){{el.innerHTML = src ? '<img src="'+src+'" alt="">' : "🖤"}}
-    var fotoSrc=FOTO_ATUAL, bannerSrc=BANNER_ATUAL;
+    var fotoSrc=FOTO_ATUAL, bannerSrc=BANNER_ATUAL, cartaoSrc=CARTAO_ATUAL;
     var CORES={{online:"#23a55a",idle:"#f0b232",dnd:"#f23f43",invisible:"#80848e"}};
     function atualizar(){{
       var nome=$("f-nome").value||"Clair";
       $("pv-nome").textContent=nome; $("pv-dnome").textContent=nome; $("pv-dm-nome").textContent=nome;
+      $("pv-cartao-dnome").textContent=nome;
       $("pv-atividade").textContent=$("f-atividade").value;
       $("pv-bio").textContent=$("f-bio").value;
       $("pv-dot").style.background=CORES[$("f-status").value]||CORES.dnd;
       setAvatar($("pv-foto"),fotoSrc); setAvatar($("pv-davatar"),fotoSrc); setAvatar($("pv-dm-avatar"),fotoSrc);
+      setAvatar($("pv-cartao-avatar"),fotoSrc);
       $("pv-banner").style.backgroundImage=bannerSrc?("url("+bannerSrc+")"):"";
       $("pv-canal").textContent="# "+($("f-bv-canal").value||"bem-vindos");
       $("pv-embed").style.borderLeftColor=$("f-bv-cor").value;
       $("pv-etitulo").innerHTML=vars(escHtml($("f-bv-titulo").value));
       $("pv-emensagem").innerHTML=vars(escHtml($("f-bv-mensagem").value));
-      $("pv-erodape").textContent=vars($("f-bv-rodape").value.replace(/<[^>]*>/g,""))+" • hoje às 12:00";
+      $("pv-erodape").innerHTML=vars(escHtml($("f-bv-rodape").value))+" • hoje às 12:00";
       $("pv-ethumb").style.display=$("f-bv-foto").checked?"flex":"none";
+      var estilo=$("f-bv-estilo").value;
+      $("pv-embed-wrap").style.display=(estilo==="embed"||estilo==="ambos")?"block":"none";
+      $("pv-cartao-wrap").style.display=(estilo==="imagem"||estilo==="ambos")?"block":"none";
+      $("pv-canal-cartao").textContent="# "+($("f-bv-canal").value||"bem-vindos");
+      $("pv-texto-imagem").innerHTML=vars(escHtml($("f-bv-mensagem-texto").value));
+      $("pv-cartao").style.backgroundImage=cartaoSrc?("url("+cartaoSrc+")"):"";
+      var corCartao=$("f-bv-cartao-cor").value||"#ffffff";
+      $("pv-cartao-cima").textContent=varsCartao($("f-bv-cartao-cima").value);
+      $("pv-cartao-baixo").textContent=varsCartao($("f-bv-cartao-baixo").value);
+      $("pv-cartao-cima").style.color=corCartao;
+      $("pv-cartao-nome").style.color=corCartao;
+      $("pv-cartao-baixo").style.color=corCartao;
       $("pv-dm-wrap").style.display=$("f-bv-dm").checked?"block":"none";
       $("pv-dm-texto").innerHTML=vars(escHtml($("f-bv-dm-msg").value));
       $("bv-off").style.display=$("f-bv-ligado").checked?"none":"block";
@@ -477,6 +589,20 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     }})}}
     lerArquivo($("f-foto"),function(v){{fotoSrc=v}});
     lerArquivo($("f-banner"),function(v){{bannerSrc=v}});
+    lerArquivo($("f-bv-cartao-fundo"),function(v){{cartaoSrc=v}});
+    document.querySelectorAll(".varchip").forEach(function(b){{
+      b.addEventListener("click",function(){{
+        var campo=$(b.dataset.target); if(!campo) return;
+        var varTxt=b.dataset.var;
+        var ini=(campo.selectionStart==null?campo.value.length:campo.selectionStart);
+        var fim=(campo.selectionEnd==null?ini:campo.selectionEnd);
+        campo.value=campo.value.slice(0,ini)+varTxt+campo.value.slice(fim);
+        campo.focus();
+        var pos=ini+varTxt.length;
+        try{{campo.setSelectionRange(pos,pos)}}catch(e){{}}
+        atualizar();
+      }});
+    }});
     document.querySelectorAll("#tabs button").forEach(function(b){{
       b.addEventListener("click",function(){{
         document.querySelectorAll("#tabs button").forEach(function(x){{x.classList.remove("ativa")}});
@@ -683,8 +809,8 @@ class Handler(BaseHTTPRequestHandler):
             body = self.read_body()
             if body is None:
                 if via_fetch:
-                    return self.send_json({"ok": False, "erro": "Arquivo grande demais. Foto e banner: até 2 MB cada."}, 413)
-                return self.send_html(dashboard_page(load_config(), erro="Arquivo grande demais. Foto e banner: até 2 MB cada."), 413)
+                    return self.send_json({"ok": False, "erro": "Arquivo grande demais. Foto, banner e fundo do cartão: até 2 MB cada."}, 413)
+                return self.send_html(dashboard_page(load_config(), erro="Arquivo grande demais. Foto, banner e fundo do cartão: até 2 MB cada."), 413)
             fields, files = parse_multipart(body, self.headers.get("Content-Type", ""))
             cfg = load_config()
 
@@ -747,7 +873,30 @@ class Handler(BaseHTTPRequestHandler):
             import datetime as _dt
             import re as _re
             cor = fields.get("bv_cor", "#e11d2e").strip()
-            teste_anterior = (cfg.get("bem_vindos") or {}).get("teste") or {}
+            cor_texto = fields.get("bv_cartao_cor_texto", "#ffffff").strip()
+            bv_anterior = cfg.get("bem_vindos") or {}
+            cartao_fundo_base64 = bv_anterior.get("cartao_fundo_base64", "")
+            cartao_fundo_mime = bv_anterior.get("cartao_fundo_mime", "")
+            fundo_nome, fundo_mime, fundo_data = files.get("bv_cartao_fundo", ("", "", b""))
+            if fundo_nome and fundo_data:
+                if len(fundo_data) > MAX_IMAGE_BYTES:
+                    if via_fetch:
+                        return self.send_json({"ok": False, "erro": "O fundo do cartão passou de 2 MB. Escolhe um menor."}, 413)
+                    return self.send_html(
+                        dashboard_page(cfg, erro="O fundo do cartão passou de 2 MB. Escolhe um menor."),
+                        413,
+                    )
+                if not fundo_mime.startswith("image/"):
+                    if via_fetch:
+                        return self.send_json({"ok": False, "erro": "O arquivo do fundo do cartão não é imagem."}, 400)
+                    return self.send_html(
+                        dashboard_page(cfg, erro="O arquivo do fundo do cartão não é imagem."),
+                        400,
+                    )
+                cartao_fundo_base64 = base64.b64encode(fundo_data).decode()
+                cartao_fundo_mime = fundo_mime
+            estilo = fields.get("bv_estilo", "embed").strip()
+            teste_anterior = bv_anterior.get("teste") or {}
             pedir_teste = fields.get("acao") == "teste"
             if pedir_teste:
                 try:
@@ -770,6 +919,13 @@ class Handler(BaseHTTPRequestHandler):
                 "cor": cor if _re.fullmatch(r"#[0-9a-fA-F]{6}", cor) else "#e11d2e",
                 "rodape": fields.get("bv_rodape", "").strip()[:256],
                 "mostrar_foto": "bv_foto" in fields,
+                "estilo": estilo if estilo in ("embed", "imagem", "ambos") else "embed",
+                "mensagem_texto": fields.get("bv_mensagem_texto", "").strip()[:2000],
+                "cartao_fundo_base64": cartao_fundo_base64,
+                "cartao_fundo_mime": cartao_fundo_mime,
+                "cartao_texto_cima": fields.get("bv_cartao_texto_cima", "").strip()[:100],
+                "cartao_texto_baixo": fields.get("bv_cartao_texto_baixo", "").strip()[:200],
+                "cartao_cor_texto": cor_texto if _re.fullmatch(r"#[0-9a-fA-F]{6}", cor_texto) else "#ffffff",
                 "dm_ligado": "bv_dm_ligado" in fields,
                 "dm_mensagem": fields.get("bv_dm_mensagem", "").strip()[:2000],
                 "teste": teste,
