@@ -30,7 +30,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-perfil-completo-v12"
+VERSAO_SITE = "2026-12-29-nome-servidor-v13"
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
 
@@ -498,9 +498,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             <div class="pbio" id="pv-bio"></div>
           </div>
         </div>
-        <label>Nome de exibição (o nome grande do perfil)</label>
+        <label>Nome no servidor (display name)</label>
         <input type="text" name="nome_exibicao" id="f-nome-exibicao" maxlength="32" value="{esc(p.get('nome_exibicao',''))}" placeholder="ex.: Clair 🖤">
-        <div class="hint">É o nome que aparece em destaque. Deixa vazio pra usar só o nome de usuário abaixo.</div>
+        <div class="hint">É o apelido dela dentro do servidor My World Maiden — o nome grande que aparece lá. Bot não tem display name global no Discord, então esse nome vale só dentro do servidor. Deixa vazio pra tirar o apelido e mostrar só o nome de usuário abaixo.</div>
         <label>Nome de usuário (name tag)</label>
         <input type="text" name="nome" id="f-nome" maxlength="32" value="{esc(p.get('nome',''))}">
         <div class="hint">O nome único dela no Discord. O Discord limita trocas seguidas: se travar, ela espera 1 hora e tenta de novo sozinha. O número antigo no final (tipo #1525) é do Discord e não dá pra tirar — bot mantém esse número.</div>
