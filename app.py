@@ -32,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-emoji-status-bio-v15"
+VERSAO_SITE = "2026-12-29-enter-busca-v16"
 BIO_MAX = 190  # limite da bio dela no site/Discord
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
 PALAVRA_DONO_SALT = "clair-palavra-dono-v1:"
@@ -202,9 +202,13 @@ def buscar_emojis_publicos(termo):
                 if not _EMOJIS_PUBLICOS_CACHE["itens"]:
                     raise
         catalogo = list(_EMOJIS_PUBLICOS_CACHE["itens"])
-    palavras = [w for w in re.split(r"[^a-z0-9]+", termo.lower()) if w]
+    def _norm(t):
+        t = unicodedata.normalize("NFD", str(t).lower())
+        return "".join(c for c in t if unicodedata.category(c) != "Mn")
+
+    palavras = [w for w in re.split(r"[^a-z0-9]+", _norm(termo)) if w]
     achados = [x for x in catalogo
-               if all(w in x["nome"].lower() for w in palavras)]
+               if palavras and all(w in _norm(x["nome"]) for w in palavras)]
     achados.sort(key=lambda x: (-x["faves"], x["nome"].lower()))
     return achados[:60], len(catalogo)
 
@@ -761,8 +765,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="hint">Tudo que a Clair pode mandar: emojis e figurinhas dos servidores onde ela está, inclusive animados. Em cada emoji dá pra mandar no canal, usar no status dela ou colocar na bio, sem copiar código.</div>
         <label>Canal pra onde ela manda (nome ou ID)</label>
         <input type="text" name="emoji_canal" id="f-emoji-canal" value="{esc(emojis_canal)}" placeholder="ex.: comandos-bot">
-        <label>Buscar</label>
-        <input type="text" id="emoji-busca" placeholder="nome do emoji ou da figurinha">
+        <label>Buscar nos emojis dela</label>
+        <input type="text" id="emoji-busca" enterkeyhint="search" autocomplete="off" placeholder="digita e já aparece — ex.: cat, pepe">
+        <div class="hint">O resultado aparece enquanto você digita, sem apertar nada. Se não achar, tenta em inglês: cat, pepe, heart.</div>
         <button class="btn teste" type="button" id="emoji-atualizar">🔄 Atualizar lista</button>
         <div class="hint" id="emoji-status"></div>
         <div class="prev-label">Emojis</div>
@@ -772,8 +777,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="prev-label">🌐 Emojis públicos (emoji.gg)</div>
         <div class="hint">Emojis de fora, sem ela estar no servidor dono: ela importa o escolhido como emoji dela mesma e manda no canal, usa no status ou coloca na bio, inclusive animado.</div>
         <label>Buscar emoji público</label>
-        <input type="text" id="emoji-publico-busca" placeholder="ex.: cat, pepe, anime, heart">
-        <button class="btn teste" type="button" id="emoji-publico-btn">🔎 Buscar públicos</button>
+        <input type="text" id="emoji-publico-busca" enterkeyhint="search" autocomplete="off" placeholder="ex.: cat, pepe, anime, heart">
+        <button class="btn teste" type="button" id="emoji-publico-btn">🔎 Buscar</button>
+        <div class="hint">O resultado aparece enquanto você digita, ou toca em Buscar. Em inglês acha mais: cat, pepe, anime.</div>
         <div class="hint" id="emoji-publico-status"></div>
         <div class="emoji-grid" id="emoji-publico-grade"></div>
         <label>Colar código de emoji</label>
@@ -1205,13 +1211,17 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       campo.dispatchEvent(new Event("input",{{bubbles:true}}));
       renderStatusEmojis(); atualizar();
     }});
+    function semAcento(t){{
+      return (t||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+    }}
     function renderEmojis(){{
       renderStatusEmojis();
-      var busca=($("emoji-busca").value||"").toLowerCase();
+      var buscaBruta=($("emoji-busca").value||"").trim();
+      var busca=semAcento(buscaBruta);
       var emojis=(EMOJIS_ESTADO.emojis||[]).filter(function(x){{
-        return !busca || (x.nome||"").toLowerCase().indexOf(busca)>=0;}});
+        return !busca || semAcento(x.nome).indexOf(busca)>=0;}});
       var figs=(EMOJIS_ESTADO.figurinhas||[]).filter(function(x){{
-        return !busca || (x.nome||"").toLowerCase().indexOf(busca)>=0;}});
+        return !busca || semAcento(x.nome).indexOf(busca)>=0;}});
       $("emoji-grade").innerHTML=emojis.map(function(x){{return emojiItemHtml(x,"emoji")}}).join("");
       $("figurinha-grade").innerHTML=figs.map(function(x){{return emojiItemHtml(x,"figurinha")}}).join("");
       var st=$("emoji-status");
@@ -1219,6 +1229,13 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         st.textContent="A Clair ainda não mandou a lista. Espera uns segundos e toca em Atualizar lista.";
       }}else if(!(EMOJIS_ESTADO.emojis||[]).length && !(EMOJIS_ESTADO.figurinhas||[]).length){{
         st.innerHTML="Nenhum emoji nem figurinha nos servidores dela ainda. Pra adicionar: manda uma imagem pra ela no privado e fala <b>adiciona esse emoji</b> ou <b>adiciona essa figurinha</b>.";
+      }}else if(busca && !emojis.length && !figs.length){{
+        st.textContent="Nenhum emoji ou figurinha com '"+buscaBruta+"' nos servidores dela. "+
+          "Tenta outra palavra — em inglês costuma achar mais, tipo cat ou pepe. "+
+          "Apaga a busca pra ver todos, ou procura nos emojis públicos aqui embaixo.";
+      }}else if(busca){{
+        st.textContent=emojis.length+" emojis e "+figs.length+
+          " figurinhas com '"+buscaBruta+"'.";
       }}else{{
         st.textContent=(EMOJIS_ESTADO.emojis||[]).length+" emojis e "+
           (EMOJIS_ESTADO.figurinhas||[]).length+" figurinhas que ela pode mandar.";
@@ -1261,25 +1278,48 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         '<button type="button" data-acao-emoji="status" data-tipo="publico" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-url="'+escHtml(item.url)+'">✨ Usar no status</button>'+
         '<button type="button" data-acao-emoji="bio" data-tipo="publico" data-id="'+escHtml(item.id)+'" data-nome="'+escHtml(item.nome)+'" data-url="'+escHtml(item.url)+'">🖤 Colocar na bio</button></div>';
     }}
+    var buscaPublicaSeq=0, buscaPublicaTimer=null;
     function buscarPublicos(){{
       var termo=($("emoji-publico-busca").value||"").trim();
       var st=$("emoji-publico-status");
-      if(!termo){{st.textContent="Escreve um nome pra buscar, ex.: cat, pepe, anime.";return;}}
-      st.textContent="Buscando no emoji.gg…";
+      var seq=++buscaPublicaSeq;
+      if(!termo){{
+        $("emoji-publico-grade").innerHTML="";
+        st.textContent="Escreve um nome pra buscar, ex.: cat, pepe, anime.";
+        return;
+      }}
+      st.textContent="Buscando '"+termo+"' no emoji.gg…";
       fetch("/api/emojis/publicos?q="+encodeURIComponent(termo),{{credentials:"same-origin"}})
         .then(function(r){{return r.json().then(function(d){{return {{ok:r.ok,d:d}}}})}})
         .then(function(res){{
+          if(seq!==buscaPublicaSeq) return;
           if(!res.ok || !res.d.ok) throw new Error((res.d&&res.d.erro)||"A busca falhou.");
           $("emoji-publico-grade").innerHTML=(res.d.itens||[]).map(emojiPublicoHtml).join("");
           st.textContent=(res.d.itens||[]).length
-            ? (res.d.itens.length+" emojis públicos achados pra '"+termo+"'.")
-            : "Nenhum emoji público com esse nome. Tenta outra palavra, em inglês costuma achar mais.";
+            ? (res.d.itens.length+" emojis públicos achados pra '"+termo+"'. Toca em Mandar no canal, Usar no status ou Colocar na bio.")
+            : "Nenhum emoji público com '"+termo+"'. Tenta outra palavra — em inglês costuma achar mais, tipo cat, pepe ou heart.";
         }})
-        .catch(function(erro){{st.textContent=erro.message||"Não consegui buscar agora. Tenta de novo daqui a pouco.";}});
+        .catch(function(erro){{
+          if(seq!==buscaPublicaSeq) return;
+          st.textContent=erro.message||"Não consegui buscar agora. Tenta de novo daqui a pouco.";
+        }});
     }}
     $("emoji-publico-btn").addEventListener("click",buscarPublicos);
-    $("emoji-publico-busca").addEventListener("keydown",function(e){{
-      if(e.key==="Enter"){{e.preventDefault();buscarPublicos();}}}});
+    $("emoji-publico-busca").addEventListener("input",function(){{
+      if(buscaPublicaTimer) clearTimeout(buscaPublicaTimer);
+      var termo=($("emoji-publico-busca").value||"").trim();
+      if(!termo){{
+        buscaPublicaSeq++;
+        $("emoji-publico-grade").innerHTML="";
+        $("emoji-publico-status").textContent="";
+        return;
+      }}
+      if(termo.length<2){{
+        $("emoji-publico-status").textContent="Continua digitando… com 2 letras eu já busco.";
+        return;
+      }}
+      buscaPublicaTimer=setTimeout(buscarPublicos,700);
+    }});
     $("emoji-codigo-btn").addEventListener("click",function(){{
       var bruto=($("emoji-codigo-manual").value||"").trim();
       var m=bruto.match(/<a?:[A-Za-z0-9_]{{2,32}}:\d{{5,25}}>/);
@@ -1385,6 +1425,24 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       if(document.hidden) salvarRascunho();
     }});
     window.addEventListener("pagehide",salvarRascunho);
+    // Enter em campo de uma linha NUNCA salva nem envia teste sozinho:
+    // nas buscas ele só busca; nos outros campos só fecha o teclado
+    // (tira o foco). Textarea mantém a quebra de linha normal e botão
+    // apertado de propósito continua funcionando.
+    document.querySelectorAll("#form input").forEach(function(el){{
+      if(["text","password","search","number","tel","url","email"].indexOf(el.type)>=0
+         && !el.getAttribute("enterkeyhint")) el.setAttribute("enterkeyhint","done");
+    }});
+    $("form").addEventListener("keydown",function(e){{
+      if(e.key!=="Enter" || e.isComposing) return;
+      var el=e.target;
+      if(!el || el.tagName==="TEXTAREA" || el.tagName==="BUTTON") return;
+      if(el.tagName!=="INPUT" && el.tagName!=="SELECT") return;
+      e.preventDefault();
+      if(el.id==="emoji-busca") renderEmojis();
+      else if(el.id==="emoji-publico-busca") buscarPublicos();
+      el.blur();
+    }});
     var toast=$("toast");
     if(toast && toast.textContent) setTimeout(function(){{toast.style.display="none"}},5000);
     atualizar();
