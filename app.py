@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-emoji-status-v29"
+VERSAO_SITE = "2026-12-30-perfil-discord-v30"
 # Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
 # False esconde só a aba: backend e catálogo continuam. O seletor
 # de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
@@ -246,6 +246,15 @@ TRADUCOES_SITE = {
     "ex.: ao vivo com a Clair 🖤": "e.g. live with Clair 🖤",
     "Aparece como o título da live embaixo do nome dela.":
         "Shows as the live title under her name.",
+    "Sobre mim": "About me",
+    "Frase do status": "Status phrase",
+    "Online": "Online",
+    "Ausente": "Idle",
+    "Não perturbe": "Do not disturb",
+    "Invisível": "Invisible",
+    "Transmitindo": "Streaming",
+    "Buscar emoji": "Search emoji",
+    "Tirar emoji": "Remove emoji",
     "Emoji do status": "Status emoji",
     "Escolher emoji": "Choose emoji",
     "Sem emoji": "No emoji",
@@ -1018,6 +1027,58 @@ details.bloco .bloco-corpo{padding:0 18px 18px}
 #aba-bemvindos input,#aba-bemvindos textarea,#aba-bemvindos select,
 #aba-bemvindos details.bloco,#aba-bemvindos label{scroll-margin-top:calc(34vh + 160px)}
 #aba-bemvindos{padding-bottom:32vh}
+
+
+/* ---- Perfil da bio pra baixo, estilo Discord (v30) ---- */
+.dc-card{background:#232428;border-radius:20px;padding:16px;margin-top:14px;
+  font-family:'Segoe UI',Helvetica,Arial,sans-serif;color:#dbdee1;
+  box-shadow:0 14px 34px rgba(36,20,48,.28);text-align:left}
+.dc-card label{color:#b5bac1;font-size:.78rem;font-weight:800;
+  letter-spacing:.06em;text-transform:uppercase;margin:16px 0 8px}
+.dc-card label:first-child{margin-top:0}
+.dc-card .editor-visual{background:#1e1f22;border:1.5px solid #3f4147;
+  color:#dbdee1;border-radius:12px;padding:12px 13px}
+.dc-card .editor-visual:focus{border-color:#5865f2;
+  box-shadow:0 0 0 3px rgba(88,101,242,.35)}
+.dc-card .editor-visual:empty:before{color:#6d6f78}
+.dc-card .editor-barra button{background:#2b2d31;color:#dbdee1;
+  border-color:#3f4147;min-width:38px;min-height:38px;border-radius:9px}
+.dc-card .editor-barra select{background:#2b2d31;color:#dbdee1;
+  border:1.5px solid #3f4147;border-radius:9px}
+.dc-card .contador{color:#949ba4}
+.dc-card input[type=text]{background:#1e1f22;border:1.5px solid #3f4147;
+  color:#dbdee1;border-radius:12px}
+.dc-presenca{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dc-presenca button{display:flex;align-items:center;gap:9px;background:#2b2d31;
+  border:2px solid transparent;border-radius:12px;padding:12px;
+  font-family:inherit;font-size:.95rem;font-weight:600;color:#dbdee1;
+  cursor:pointer;min-height:50px;text-align:left}
+.dc-presenca button .dc-dot{width:15px;height:15px;border-radius:50%;flex:none}
+.dc-presenca button.ativo{border-color:#5865f2;background:#313338;color:#fff}
+.dc-presenca button:active{background:#3a3c42}
+.dc-frase{display:flex;gap:8px;align-items:stretch}
+.dc-frase .editor-visual{flex:1;min-height:50px;display:flex;align-items:center}
+.dc-emoji-btn{flex:0 0 52px;width:52px;background:#2b2d31;
+  border:1.5px solid #3f4147;border-radius:12px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;font-size:1.5rem}
+.dc-emoji-btn img{width:30px;height:30px;object-fit:contain}
+.dc-emoji-btn:active{background:#3a3c42}
+.dc-tirar{flex:0 0 44px;width:44px;background:#2b2d31;
+  border:1.5px solid #3f4147;border-radius:12px;color:#f23f43;
+  font-size:1.15rem;font-weight:800;cursor:pointer}
+.dc-tirar:disabled{opacity:.3;cursor:default}
+.dc-card .emoji-status-painel{background:#2b2d31;border-color:#3f4147;
+  box-shadow:none}
+.dc-card .emoji-status-painel .es-busca{background:#1e1f22;
+  border:1.5px solid #3f4147;color:#dbdee1;border-radius:12px}
+.dc-card .hint{color:#949ba4}
+.dc-card .es-secao{color:#b5bac1}
+.dc-card .emoji-status-grade button{background:#313338;border-color:#3f4147}
+.dc-card .emoji-status-grade button:active,
+.dc-card .emoji-status-grade button.escolhido{border-color:#5865f2;
+  background:#3a3c42}
+.dc-card .emoji-sugestoes button{background:#313338;color:#dbdee1;
+  border-color:#3f4147}
 
 /* ---- emojis / editor / recorte ---- */
 .emoji-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));
@@ -2112,21 +2173,28 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     # Seletor de emoji do status (pedido de 2026-12-30): tabelinha
     # estilo Discord, emoji do lado do texto, busca na internet.
     emoji_status_html = f"""
-        <label>Emoji do status</label>
         <input type="hidden" name="emoji_status" id="f-emoji-status" value="{esc(p.get('emoji_status',''))}">
-        <div class="emoji-status-linha">
-          <button type="button" class="emoji-status-atual" id="emoji-status-abrir" aria-expanded="false">
-            <span class="es-emoji" id="emoji-status-atual-emoji">🙂</span>
-            <span class="es-nome" id="emoji-status-atual-nome">Escolher emoji</span>
-          </button>
-          <button type="button" class="emoji-status-tirar" id="emoji-status-tirar">Tirar</button>
-        </div>
+        <button type="button" class="dc-emoji-btn" id="emoji-status-abrir"
+          aria-expanded="false" aria-label="Emoji do status" title="Emoji do status">
+          <span id="emoji-status-atual-emoji">🙂</span>
+        </button>"""
+    emoji_painel_html = """
         <div class="emoji-status-painel" id="emoji-status-painel" style="display:none">
-          <input type="text" class="es-busca" id="emoji-status-busca" enterkeyhint="search" autocomplete="off" placeholder="🔎 Encontre o emoji perfeito">
-          <div class="hint" id="emoji-status-busca-status">Digita o nome do emoji: aparece enquanto digita. Em inglês acha mais, tipo cat, pepe ou heart.</div>
+          <input type="text" class="es-busca" id="emoji-status-busca" enterkeyhint="search" autocomplete="off" placeholder="🔎 Buscar emoji">
+          <div class="hint" id="emoji-status-busca-status"></div>
           <div id="emoji-status-secoes"></div>
-        </div>
-        <div class="hint">Toca pra escolher o emoji que fica do lado do texto do status. Busca pelo nome: aparece emoji comum, dos servidores dela e público da internet. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>"""
+        </div>"""
+    _presencas = [
+        ("online", "#23a55a", "Online"), ("idle", "#f0b232", "Ausente"),
+        ("dnd", "#f23f43", "Não perturbe"),
+        ("invisible", "#80848e", "Invisível"),
+        ("streaming", "#9146ff", "Transmitindo"),
+    ]
+    presenca_html = "".join(
+        f'<button type="button" data-status="{v}"'
+        f'{" class=\"ativo\"" if p.get("status") == v else ""}>'
+        f'<span class="dc-dot" style="background:{cor}"></span>{rotulo}</button>'
+        for v, cor, rotulo in _presencas)
     if MOSTRAR_EMOJIS_UI:
         aba_emojis_html = f"""
       <section class="{cls_sec('emojis')}" id="aba-emojis"><h2>Emojis e figurinhas</h2>
@@ -2215,34 +2283,34 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           <input type="range" id="zoom-banner" min="1" max="3" step="0.01" value="1">
           <div class="hint">Arrasta a imagem com o dedo pra encaixar no retângulo.</div>
         </div>
-<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">✍️</span>Bio</h3><div class="grupo-desc">O textinho do perfil dela. Digita :nome: que o emoji aparece inteiro.</div></div>
-        <label>Bio</label>
+<div class="dc-card">
+        <label>Sobre mim</label>
         {editor_barra("f-bio")}
         <div class="editor-visual" id="editor-f-bio" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Bio" data-campo="f-bio" data-placeholder="Escreve aqui… digita :pepe: que o emoji aparece inteiro aqui dentro">{esc(p.get('bio',''))}</div>
         <input type="hidden" name="bio" id="f-bio" value="{esc(p.get('bio',''))}">
         <div class="emoji-sugestoes" id="sugestoes-f-bio"></div>
         <div class="contador" id="contador-bio"></div>
-        <div class="hint">Seleciona um pedaço do texto e toca num botão pra formatar, ou escolhe uma fonte estilizada e toca em Aplicar fonte. Digita <b>:nome:</b> (ex.: :pepe:) que o emoji aparece inteiro aqui dentro da caixa, em tempo real — dos servidores dela ou público, ela importa ao salvar. Na bio do Discord pegam negrito, itálico, sublinhado, riscado, código, spoiler, citação e texto pequeno; título pode aparecer como texto comum em alguns lugares.</div>
-<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🔴</span>Status e atividade</h3><div class="grupo-desc">A bolinha colorida e a frasezinha embaixo do nome.</div></div>
         <label>Status</label>
-        <select name="status" id="f-status">{status_opts}</select>
-        <div class="hint">A bolinha colorida do lado da foto. Transmitindo deixa a bolinha roxa, igual live na Twitch.</div>
+        <select name="status" id="f-status" style="display:none">{status_opts}</select>
+        <div class="dc-presenca" id="dc-presenca">{presenca_html}</div>
         <div id="stream-campos" style="display:none">
           <label>Link da Twitch</label>
           <input type="text" name="stream_url" id="f-stream-url" maxlength="200" value="{esc(p.get('stream_url',''))}" placeholder="https://twitch.tv/seucanal">
-          <div class="hint">Precisa ser link da Twitch de verdade, senão o Discord recusa a bolinha roxa.</div>
           <label>Texto da transmissão</label>
           <input type="text" name="stream_texto" id="f-stream-texto" maxlength="128" value="{esc(p.get('stream_texto',''))}" placeholder="ex.: ao vivo com a Clair 🖤">
-          <div class="hint">Aparece como o título da live embaixo do nome dela.</div>
         </div>
-        {emoji_status_html}
-        <label>Texto de atividade / status</label>
-        {editor_barra("f-atividade", atividade=True)}
-        <div class="editor-visual" id="editor-f-atividade" contenteditable="true" role="textbox" aria-multiline="false" aria-label="Texto de atividade" data-campo="f-atividade" data-placeholder="ex.: filha de sxsmi">{esc(p.get('atividade',''))}</div>
-        <input type="hidden" name="atividade" id="f-atividade" value="{esc(p.get('atividade',''))}">
+        <label>Frase do status</label>
+        <div class="dc-frase">
+          {emoji_status_html}
+          <div class="editor-visual" id="editor-f-atividade" contenteditable="true" role="textbox" aria-multiline="false" aria-label="Texto de atividade" data-campo="f-atividade" data-placeholder="ex.: filha de sxsmi">{esc(p.get('atividade',''))}</div>
+          <input type="hidden" name="atividade" id="f-atividade" value="{esc(p.get('atividade',''))}">
+          <button type="button" class="dc-tirar" id="emoji-status-tirar" aria-label="Tirar emoji" title="Tirar emoji">✕</button>
+        </div>
+        {emoji_painel_html}
         <div class="emoji-sugestoes" id="sugestoes-f-atividade"></div>
+        {editor_barra("f-atividade", atividade=True)}
         <div class="contador" id="contador-atividade"></div>
-        <div class="hint">Frasezinha embaixo do nome dela, até 128 caracteres. O emoji que fica do lado dela você escolhe no seletor Emoji do status aqui em cima, não dentro do texto. Atenção: no status o Discord <b>não</b> formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.</div>
+      </div>
       </section>
 
       <section class="{cls_sec('funcoes')}" id="aba-funcoes"><h2><span class="h2-ico">⚙️</span>Funções</h2>
@@ -2510,6 +2578,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         $("pv-atividade").innerHTML=emojiValorHtml(emojiPv)+escHtml(atPv.texto);
       }}
       if(typeof atualizarBotaoEmojiStatus==="function") atualizarBotaoEmojiStatus();
+      document.querySelectorAll("#dc-presenca button").forEach(function(b){{
+        b.classList.toggle("ativo",b.dataset.status===$("f-status").value);
+      }});
       $("pv-bio").innerHTML=renderBioHtml($("f-bio").value);
       atualizarContadores();
       $("pv-dot").style.background=CORES[$("f-status").value]||CORES.dnd;
@@ -3109,6 +3180,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       if(caixa) caixa.innerHTML=v?emojiValorHtml(v).trim():"🙂";
       if(nome) nome.textContent=v?nomeEmojiStatusAtual(v)
         :textoEs("Choose emoji","Escolher emoji");
+      var abrirBtn=$("emoji-status-abrir");
+      if(abrirBtn) abrirBtn.title=v?nomeEmojiStatusAtual(v)
+        :textoEs("Status emoji","Emoji do status");
       if(tirar) tirar.disabled=!v;
     }}
     function tirarEmojiDoTextoAtividade(){{
@@ -3129,6 +3203,15 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       campo.dispatchEvent(new Event("input",{{bubbles:true}}));
       atualizarBotaoEmojiStatus(); renderStatusEmojis(); atualizar();
     }}
+    document.querySelectorAll("#dc-presenca button").forEach(function(b){{
+      b.addEventListener("click",function(){{
+        var sel=$("f-status"); if(!sel) return;
+        sel.value=b.dataset.status;
+        sel.dispatchEvent(new Event("input",{{bubbles:true}}));
+        sel.dispatchEvent(new Event("change",{{bubbles:true}}));
+        atualizar();
+      }});
+    }});
     if($("emoji-status-abrir")) $("emoji-status-abrir").addEventListener("click",function(){{
       var painel=$("emoji-status-painel"); if(!painel) return;
       var abrir=painel.style.display==="none";
