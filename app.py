@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-perfil-atual-v27"
+VERSAO_SITE = "2026-12-30-emoji-previa-v28"
 # Gabriel não gostou da aba Emojis nem dos controles de emoji do
 # status na aba Perfil e pediu tirar por enquanto ("depois bota
 # depois"). False esconde só a interface: backend, catálogo e o
@@ -920,12 +920,16 @@ details.bloco .bloco-corpo{padding:0 18px 18px}
 .pava img{width:100%;height:100%;object-fit:cover}
 .pdot{position:absolute;right:2px;bottom:4px;width:22px;height:22px;border-radius:50%;
   border:4px solid #232428;background:#f23f43}
-.pname{color:#f2f3f5;font-weight:700;font-size:1.25rem;margin-top:8px;word-wrap:break-word}
+.pname{color:#f2f3f5;font-weight:700;font-size:1.25rem;line-height:1.25;margin-top:8px;word-wrap:break-word}
+.pname img.emoji-bio{width:1em;height:1em;vertical-align:-0.12em;object-fit:contain;display:inline-block}
 .pusername{color:#b5bac1;font-size:.88rem;margin-top:1px;word-wrap:break-word}
-.pact{color:#b5bac1;font-size:.88rem;margin-top:2px;min-height:1.1em}
-.pact img{width:18px;height:18px;object-fit:contain;vertical-align:-3px}
-.pbio{white-space:pre-wrap;font-size:.9rem;margin-top:10px;line-height:1.4;word-wrap:break-word}
-.pbio img.emoji-bio,.pact img.emoji-bio{width:1.2em;height:1.2em;vertical-align:-0.22em;object-fit:contain}
+.pact{color:#b5bac1;font-size:.9rem;margin-top:4px;min-height:24px;
+  display:flex;align-items:center;gap:6px;line-height:1.35;word-wrap:break-word}
+.pact:empty{min-height:0;margin-top:0}
+.pact img.emoji-bio{width:22px;height:22px;flex:none;object-fit:contain;display:block}
+.pbio{white-space:pre-wrap;font-size:.95rem;margin-top:10px;line-height:1.45;word-wrap:break-word}
+.pbio img.emoji-bio{width:1.45em;height:1.45em;vertical-align:-0.35em;
+  object-fit:contain;display:inline-block}
 .pbio h1,.pbio h2,.pbio h3{margin:.25em 0;color:#f2f3f5;font-family:inherit;font-style:normal}
 .pbio h1{font-size:1.35em}.pbio h2{font-size:1.18em}.pbio h3{font-size:1.05em}
 .pbio blockquote{margin:.3em 0;padding-left:10px;border-left:3px solid #4e5058;color:#dbdee1}
@@ -1174,8 +1178,11 @@ EDITOR_JS = r"""
       return catalogoPorNome()[n] || PUBLICOS_POR_NOME[n] || null;
     }
     function imgEmojiHtml(url, nome){
+      // Emoji que não existe mais: cai pra :nome: limpo, sem imagem
+      // quebrada nem ícone torto na prévia.
       return '<img class="emoji-bio" src="'+escHtml(url)+'" alt=":'+
-        escHtml(nome||"emoji")+':" title=":'+escHtml(nome||"emoji")+':">';
+        escHtml(nome||"emoji")+':" title=":'+escHtml(nome||"emoji")+':"'+
+        ' onerror="this.replaceWith(document.createTextNode(this.alt))">';
     }
     function escolherPublico(itens, nome){
       var n = normNomeEmoji(nome);
