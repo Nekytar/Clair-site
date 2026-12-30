@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-funcoes-dono-v31"
+VERSAO_SITE = "2026-12-30-emoji-status-visivel-v32"
 # Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
 # False esconde só a aba: backend e catálogo continuam. O seletor
 # de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
@@ -1384,9 +1384,40 @@ EDITOR_JS = r"""
         return renderInlineBio(linha);
       }).join("<br>");
     }
+    function emojiVisivelStatus(v){
+      // O Discord ignora o campo emoji na presença de bot: ao lado da
+      // frase só aparece emoji comum dentro do texto. Emoji
+      // personalizado vira o comum mais parecido (igual ao bot).
+      v = (v||"").trim(); if(!v) return "";
+      var m = v.match(/^<a?:([A-Za-z0-9_]+):\d+>$/) ||
+              v.match(/^:([A-Za-z0-9_]{2,32}):$/);
+      if(!m) return v;
+      var nome = normNomeEmoji(m[1]);
+      var mapa = [[["pepe","frog","sapo","kawaii"],"🐸"],
+        [["cat","gato","neko","kitty"],"🐱"],
+        [["dog","cachorro","puppy"],"🐶"],
+        [["bunny","rabbit","coelho"],"🐰"],[["bear","urso"],"🐻"],
+        [["panda"],"🐼"],[["fox","raposa"],"🦊"],
+        [["heart","coracao","love","amor"],"❤️"],
+        [["fire","fogo","flame"],"🔥"],[["star","estrela"],"⭐"],
+        [["moon","lua"],"🌙"],[["sun","sol"],"☀️"],
+        [["skull","caveira"],"💀"],[["devil","demon","diabo"],"😈"],
+        [["angel","anjo"],"😇"],[["cry","chor","sad","triste"],"😢"],
+        [["laugh","kkk","haha","risada"],"😂"],
+        [["angry","raiva","bravo"],"😡"],[["sleep","sono","dorm"],"😴"],
+        [["music","musica"],"🎵"],[["game","jogo"],"🎮"],
+        [["flower","flor","rosa","rose"],"🌸"],
+        [["butterfly","borboleta"],"🦋"],[["ghost","fantasma"],"👻"],
+        [["crown","coroa"],"👑"],[["sparkle","brilho"],"✨"]];
+      for(var i=0;i<mapa.length;i++){
+        for(var j=0;j<mapa[i][0].length;j++){
+          if(nome.indexOf(mapa[i][0][j])>=0) return mapa[i][1];
+        }
+      }
+      return "🖤";
+    }
     function primeiroEmojiAtividade(texto){
-      // No status o Discord mostra 1 emoji personalizado, do lado do
-      // texto. :nome:/código no texto de atividade vira esse emoji.
+      // :nome:/código no texto de atividade vira o emoji do status.
       var m = String(texto||"").match(
         /<a?:[A-Za-z0-9_]+:\d+>|(?<!<):[A-Za-z0-9_]{2,32}:(?!\d+>)/);
       if(!m) return {emoji:"", texto:String(texto||"")};
@@ -2588,7 +2619,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       }}else{{
         var atPv=primeiroEmojiAtividade($("f-atividade").value);
         var emojiPv=($("f-emoji-status").value||"").trim()||atPv.emoji;
-        $("pv-atividade").innerHTML=emojiValorHtml(emojiPv)+escHtml(atPv.texto);
+        var visivelPv=emojiVisivelStatus(emojiPv);
+        $("pv-atividade").innerHTML=(visivelPv?escHtml(visivelPv)+" ":"")+escHtml(atPv.texto);
       }}
       if(typeof atualizarBotaoEmojiStatus==="function") atualizarBotaoEmojiStatus();
       document.querySelectorAll("#dc-presenca button").forEach(function(b){{
