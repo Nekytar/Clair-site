@@ -33,12 +33,12 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-emoji-previa-v28"
-# Gabriel não gostou da aba Emojis nem dos controles de emoji do
-# status na aba Perfil e pediu tirar por enquanto ("depois bota
-# depois"). False esconde só a interface: backend, catálogo e o
-# editor da bio/atividade com :nome: continuam funcionando, e o
-# emoji_status já salvo é preservado. Pra voltar, trocar pra True.
+VERSAO_SITE = "2026-12-30-emoji-status-v29"
+# Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
+# False esconde só a aba: backend e catálogo continuam. O seletor
+# de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
+# dele, estilo tabelinha do Discord (busca + grade, emojis comuns,
+# dos servidores dela e públicos da internet), separado do texto.
 MOSTRAR_EMOJIS_UI = False
 BIO_MAX = 190  # limite da bio dela no site/Discord
 # Salt fixo do hash da palavra secreta do dono (a Clair usa o mesmo).
@@ -246,12 +246,27 @@ TRADUCOES_SITE = {
     "ex.: ao vivo com a Clair 🖤": "e.g. live with Clair 🖤",
     "Aparece como o título da live embaixo do nome dela.":
         "Shows as the live title under her name.",
+    "Emoji do status": "Status emoji",
+    "Escolher emoji": "Choose emoji",
+    "Sem emoji": "No emoji",
+    "Tirar": "Remove",
+    "Encontre o emoji perfeito": "Find the perfect emoji",
+    "Frequentes": "Frequently used",
+    "Dos servidores dela": "From her servers",
+    "Da internet (emoji.gg)": "From the internet (emoji.gg)",
+    "público": "public",
+    "servidor dela": "her server",
+    "emoji comum": "standard emoji",
+    "Toca pra escolher o emoji que fica do lado do texto do status. Busca pelo nome: aparece emoji comum, dos servidores dela e público da internet. Na transmissão a bolinha roxa manda e o emoji não aparece.":
+        "Tap to choose the emoji that sits beside the status text. Search by name: standard emojis, hers from her servers and public ones from the internet show up. While streaming the purple dot wins and the emoji doesn't show.",
+    "Digita o nome do emoji: aparece enquanto digita. Em inglês acha mais, tipo cat, pepe ou heart.":
+        "Type the emoji name: results show as you type. English finds more, like cat, pepe or heart.",
     "Texto de atividade / status": "Activity / status text",
     "Texto de atividade": "Activity text",
-    "Frasezinha embaixo do nome dela, até 128 caracteres. Digita":
-        "Little phrase under her name, up to 128 characters. Type",
-    "aqui que o emoji aparece inteiro dentro da caixa e vira o emoji do status. Atenção: no status o Discord":
-        "here and the emoji shows up whole inside the box and becomes the status emoji. Careful: in the status, Discord does",
+    "Frasezinha embaixo do nome dela, até 128 caracteres.":
+        "Little phrase under her name, up to 128 characters.",
+    "O emoji que fica do lado dela você escolhe no seletor Emoji do status aqui em cima, não dentro do texto. Atenção: no status o Discord":
+        "The emoji beside it is chosen in the Status emoji picker above, not inside the text. Careful: in the status, Discord does",
     "não": "not",
     "formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.":
         "format markdown (no real **bold**) — that's why B, I and code here become Unicode fonts, and stylized fonts work. Spoiler, quote and heading are bio only.",
@@ -1033,6 +1048,30 @@ details.bloco .bloco-corpo{padding:0 18px 18px}
   max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
 .emoji-status-grade button .eorigem-status{display:block;font-size:.58rem;color:var(--muted);
   max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Seletor de emoji do status, estilo tabelinha do Discord */
+.emoji-status-linha{display:flex;gap:8px;align-items:stretch;margin-top:2px}
+.emoji-status-atual{flex:1;display:flex;align-items:center;gap:10px;background:#fff;
+  border:1.5px solid var(--lavanda-2);border-radius:16px;padding:10px 14px;
+  font-family:inherit;font-size:1rem;font-weight:700;color:var(--tinta);cursor:pointer;
+  min-height:54px;text-align:left}
+.emoji-status-atual .es-emoji{display:flex;align-items:center;justify-content:center;
+  width:34px;height:34px;font-size:1.55rem;flex:0 0 auto}
+.emoji-status-atual .es-emoji img{width:32px;height:32px;object-fit:contain}
+.emoji-status-atual .es-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.emoji-status-tirar{background:#fff;border:1.5px solid var(--lavanda-2);border-radius:16px;
+  padding:10px 16px;font-family:inherit;font-size:.95rem;font-weight:700;
+  color:#b3261e;cursor:pointer;min-height:54px}
+.emoji-status-tirar:disabled{opacity:.35;cursor:default}
+.emoji-status-painel{margin-top:10px;background:#fff;border:1.5px solid var(--lavanda-2);
+  border-radius:20px;padding:14px;box-shadow:0 10px 28px rgba(64,32,96,.12)}
+.emoji-status-painel .es-busca{margin-top:0}
+.es-secao{font-size:.8rem;font-weight:800;color:var(--tinta-2);margin:14px 2px 4px;
+  text-transform:uppercase;letter-spacing:.04em}
+.emoji-status-grade.es-grade{flex-wrap:wrap;overflow-x:hidden;overflow-y:auto;
+  max-height:300px;align-content:flex-start}
+.emoji-status-grade.es-grade button{width:52px;min-height:52px;display:flex;
+  flex-direction:column;align-items:center;justify-content:center}
+.emoji-status-grade.es-grade button .es-comum{font-size:1.7rem;line-height:1.15}
 .recorte{margin:12px 0 4px}
 .recorte-palco{position:relative;overflow:hidden;border-radius:20px;background:#efe8f8;
   border:1.5px solid var(--lavanda-2);touch-action:none;cursor:grab;
@@ -2065,21 +2104,30 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         return ' class="ativa"' if aba == nome else ""
     def cls_sec(nome):
         return "card visivel" if aba == nome else "card"
-    # Interface de emojis escondida por enquanto (MOSTRAR_EMOJIS_UI):
-    # sem botão/aba/controles, mas o emoji_status salvo vai num campo
-    # oculto pra salvar a página não apagar o que já estava na config.
+    # Aba Emojis escondida por enquanto (MOSTRAR_EMOJIS_UI); o
+    # seletor de emoji do status abaixo fica sempre visível.
     btn_emojis_html = (
         f'<button type="button" data-aba="emojis"{cls_btn("emojis")}>'
         '😈 Emojis</button>' if MOSTRAR_EMOJIS_UI else "")
-    if MOSTRAR_EMOJIS_UI:
-        emoji_status_html = f"""
+    # Seletor de emoji do status (pedido de 2026-12-30): tabelinha
+    # estilo Discord, emoji do lado do texto, busca na internet.
+    emoji_status_html = f"""
         <label>Emoji do status</label>
-        <input type="text" name="emoji_status" id="f-emoji-status" maxlength="100" autocomplete="off" value="{esc(p.get('emoji_status',''))}" placeholder="ex.: 😈, :pepe: ou toca num emoji abaixo">
-        <div class="emoji-sugestoes" id="sugestoes-f-emoji-status"></div>
-        <input type="text" id="emoji-status-busca" enterkeyhint="search" autocomplete="off" placeholder="🔎 Busca emoji pro status: cat, pepe, anime…">
-        <div class="hint" id="emoji-status-busca-status">Digita qualquer coisa: aparece emoji dos servidores dela e público do emoji.gg. Toca num resultado pra escolher.</div>
-        <div class="emoji-status-grade" id="emoji-status-grade"></div>
-        <div class="hint">Emoji comum, <b>:nome:</b> de emoji dela/público, busca aqui em cima ou toca na fileira. Público ela importa ao salvar. É o emoji que aparece do lado do texto de atividade — o Discord só mostra 1 emoji personalizado ali. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>"""
+        <input type="hidden" name="emoji_status" id="f-emoji-status" value="{esc(p.get('emoji_status',''))}">
+        <div class="emoji-status-linha">
+          <button type="button" class="emoji-status-atual" id="emoji-status-abrir" aria-expanded="false">
+            <span class="es-emoji" id="emoji-status-atual-emoji">🙂</span>
+            <span class="es-nome" id="emoji-status-atual-nome">Escolher emoji</span>
+          </button>
+          <button type="button" class="emoji-status-tirar" id="emoji-status-tirar">Tirar</button>
+        </div>
+        <div class="emoji-status-painel" id="emoji-status-painel" style="display:none">
+          <input type="text" class="es-busca" id="emoji-status-busca" enterkeyhint="search" autocomplete="off" placeholder="🔎 Encontre o emoji perfeito">
+          <div class="hint" id="emoji-status-busca-status">Digita o nome do emoji: aparece enquanto digita. Em inglês acha mais, tipo cat, pepe ou heart.</div>
+          <div id="emoji-status-secoes"></div>
+        </div>
+        <div class="hint">Toca pra escolher o emoji que fica do lado do texto do status. Busca pelo nome: aparece emoji comum, dos servidores dela e público da internet. Na transmissão a bolinha roxa manda e o emoji não aparece.</div>"""
+    if MOSTRAR_EMOJIS_UI:
         aba_emojis_html = f"""
       <section class="{cls_sec('emojis')}" id="aba-emojis"><h2>Emojis e figurinhas</h2>
         <div class="hint">Tudo que a Clair pode mandar: emojis e figurinhas dos servidores onde ela está, inclusive animados. Em cada emoji dá pra mandar no canal, usar no status dela ou colocar na bio, sem copiar código.</div>
@@ -2108,9 +2156,6 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="hint">Viu um emoji em outro servidor? Cola o código dele aqui que ela manda pelo código mesmo.</div>
       </section>"""
     else:
-        emoji_status_html = (
-            '<input type="hidden" name="emoji_status" '
-            f'id="f-emoji-status" value="{esc(p.get("emoji_status", ""))}">')
         aba_emojis_html = ""
     body = f"""
     <header class="masthead"><div class="monograma"><span>C</span></div>
@@ -2193,11 +2238,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         {emoji_status_html}
         <label>Texto de atividade / status</label>
         {editor_barra("f-atividade", atividade=True)}
-        <div class="editor-visual" id="editor-f-atividade" contenteditable="true" role="textbox" aria-multiline="false" aria-label="Texto de atividade" data-campo="f-atividade" data-placeholder="ex.: :pepe: filha de sxsmi">{esc(p.get('atividade',''))}</div>
+        <div class="editor-visual" id="editor-f-atividade" contenteditable="true" role="textbox" aria-multiline="false" aria-label="Texto de atividade" data-campo="f-atividade" data-placeholder="ex.: filha de sxsmi">{esc(p.get('atividade',''))}</div>
         <input type="hidden" name="atividade" id="f-atividade" value="{esc(p.get('atividade',''))}">
         <div class="emoji-sugestoes" id="sugestoes-f-atividade"></div>
         <div class="contador" id="contador-atividade"></div>
-        <div class="hint">Frasezinha embaixo do nome dela, até 128 caracteres. Digita <b>:nome:</b> aqui que o emoji aparece inteiro dentro da caixa e vira o emoji do status. Atenção: no status o Discord <b>não</b> formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.</div>
+        <div class="hint">Frasezinha embaixo do nome dela, até 128 caracteres. O emoji que fica do lado dela você escolhe no seletor Emoji do status aqui em cima, não dentro do texto. Atenção: no status o Discord <b>não</b> formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.</div>
       </section>
 
       <section class="{cls_sec('funcoes')}" id="aba-funcoes"><h2><span class="h2-ico">⚙️</span>Funções</h2>
@@ -2464,6 +2509,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         var emojiPv=($("f-emoji-status").value||"").trim()||atPv.emoji;
         $("pv-atividade").innerHTML=emojiValorHtml(emojiPv)+escHtml(atPv.texto);
       }}
+      if(typeof atualizarBotaoEmojiStatus==="function") atualizarBotaoEmojiStatus();
       $("pv-bio").innerHTML=renderBioHtml($("f-bio").value);
       atualizarContadores();
       $("pv-dot").style.background=CORES[$("f-status").value]||CORES.dnd;
@@ -2894,77 +2940,118 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         (item.animado?'<div class="eanim">animado</div>':"")+
         '<div class="eserv">'+escHtml(item.servidor||"")+'</div>'+botoes+'</div>';
     }}
-    // Busca do emoji do status: catálogo dela na hora + públicos do
-    // emoji.gg enquanto digita. Tocar preenche o campo (código do
-    // catálogo ou :nome: do público, que ela importa ao salvar).
+    // Seletor de emoji do status, estilo tabelinha do Discord:
+    // frequentes + servidores dela + busca pública na internet
+    // (emoji.gg) enquanto digita. Escolher põe o emoji do lado do
+    // texto do status (campo separado), nunca dentro do texto.
+    var EMOJIS_FREQUENTES=[
+      ["❤️","coração","coracao heart amor love"],["🖤","coração preto","coracao preto black heart"],
+      ["😈","diabinho","diabo devil demon"],["🔥","fogo","fogo fire flame"],
+      ["✨","brilho","brilho sparkles estrela"],["🌙","lua","lua moon noite"],
+      ["⭐","estrela","estrela star"],["👑","coroa","coroa crown rei rainha"],
+      ["🌸","flor","flor flower sakura cerejeira"],["🦋","borboleta","borboleta butterfly"],
+      ["🐱","gato","gato cat"],["🐶","cachorro","cachorro dog"],
+      ["😴","sono","sono sleep cansado"],["😢","chorando","chorando cry triste"],
+      ["😂","rindo","rindo laugh alegria"],["😍","apaixonado","apaixonado amor love olhos"],
+      ["🥺","pidão","pidao pleading fofo"],["😎","legal","legal cool oculos"],
+      ["🤔","pensando","pensando thinking"],["🙏","por favor","por favor please obrigado"],
+      ["👍","joinha","joinha like legal"],["👎","negativo","negativo dislike"],
+      ["🎮","jogo","jogo game controle"],["🎧","fone","fone musica music headphone"],
+      ["🎵","música","musica music nota"],["🍰","bolo","bolo cake doce"],
+      ["☕","café","cafe coffee"],["🍓","morango","morango strawberry"],
+      ["🌹","rosa","rosa rose flor"],["💀","caveira","caveira skull morte"],
+      ["👻","fantasma","fantasma ghost"],["🎃","abóbora","abobora pumpkin halloween"],
+      ["⚡","raio","raio lightning energia"],["🌈","arco-íris","arco iris rainbow"],
+      ["☀️","sol","sol sun"],["🌊","onda","onda wave mar praia"],
+      ["🍀","trevo","trevo sorte luck"],["💎","diamante","diamante diamond gema"],
+      ["🔮","bola de cristal","cristal magia magic"],["🗡️","espada","espada sword adaga"],
+      ["🛡️","escudo","escudo shield"],["🏆","troféu","trofeu trophy vitoria"],
+      ["🎉","festa","festa party confete"],["🎁","presente","presente gift"],
+      ["📚","livros","livro book estudo"],["✏️","lápis","lapis pencil escrever"],
+      ["💤","zzz","zzz sono dormindo"],["👀","olhos","olhos eyes olhando"],
+      ["🫂","abraço","abraco hug"],["🤝","aperto de mão","aperto mao handshake acordo"]
+    ];
     var statusBuscaPublicos=[], statusBuscaTermo="", statusBuscaSeq=0,
         statusBuscaTimer=null, statusBuscaBuscando=false;
-    function botaoStatusEmoji(x,valor,origem,mostrarNome){{
+    function textoEs(en,pt){{return idiomaSiteAtual()==="en"?en:pt}}
+    function botaoStatusEmoji(x,valor,origem){{
       var atual=($("f-emoji-status").value||"").trim();
       return '<button type="button" title="'+escHtml(x.nome)+
         (x.animado?" (animado)":"")+" — "+escHtml(origem)+
         '" data-valor-status="'+escHtml(valor)+'"'+
         (valor===atual?' class="escolhido"':"")+
         '><img src="'+escHtml(x.url)+'" alt="'+escHtml(x.nome)+
-        '" loading="lazy">'+(mostrarNome
-          ? '<span class="enome-status">'+escHtml(x.nome)+'</span>'+
-            '<span class="eorigem-status">'+escHtml(origem)+'</span>'
-          : "")+'</button>';
+        '" loading="lazy"></button>';
+    }}
+    function secaoStatusEmoji(titulo,botoes){{
+      if(!botoes) return "";
+      return '<div class="es-secao">'+escHtml(titulo)+'</div>'+
+        '<div class="emoji-status-grade es-grade">'+botoes+'</div>';
     }}
     function renderStatusEmojis(){{
-      var grade=$("emoji-status-grade"); if(!grade) return;
+      var caixa=$("emoji-status-secoes"); if(!caixa) return;
       var buscaEl=$("emoji-status-busca");
       var termoBruto=buscaEl?(buscaEl.value||"").trim():"";
       var termo=semAcento(termoBruto);
       var st=$("emoji-status-busca-status");
-      grade.classList.toggle("buscando",!!termo);
-      if(!termo){{
-        grade.innerHTML=(EMOJIS_ESTADO.emojis||[]).slice(0,80).map(
-          function(x){{
-            return botaoStatusEmoji(x,x.codigo||"",
-              x.servidor||"servidor dela",false);
-          }}).join("");
-        if(st) st.textContent="Digita qualquer coisa: aparece emoji "+
-          "dos servidores dela e público do emoji.gg. Toca num "+
-          "resultado pra escolher.";
-        return;
-      }}
+      var atual=($("f-emoji-status").value||"").trim();
+      var frequentes=EMOJIS_FREQUENTES.filter(function(e){{
+        return !termo || semAcento(e[1]+" "+e[2]).indexOf(termo)>=0;
+      }}).map(function(e){{
+        return '<button type="button" title="'+escHtml(e[1])+
+          '" data-valor-status="'+escHtml(e[0])+'"'+
+          (e[0]===atual?' class="escolhido"':"")+
+          '><span class="es-comum">'+e[0]+'</span></button>';
+      }}).join("");
       var doCatalogo=(EMOJIS_ESTADO.emojis||[]).filter(function(x){{
-        return semAcento(x.nome).indexOf(termo)>=0;
-      }}).slice(0,40);
+        return !termo || semAcento(x.nome).indexOf(termo)>=0;
+      }}).slice(0,termo?40:80);
       var nomesCatalogo={{}};
       doCatalogo.forEach(function(x){{
         nomesCatalogo[normNomeEmoji(x.nome)]=true;
       }});
       var vistos={{}}, publicos=[];
-      if(statusBuscaTermo===termoBruto){{
+      if(termo && statusBuscaTermo===termoBruto){{
         (statusBuscaPublicos||[]).forEach(function(x){{
           var n=normNomeEmoji(x.nome);
           if(!n || n.length<2 || n.length>32 || vistos[n] ||
              nomesCatalogo[n]) return;
           vistos[n]=true; publicos.push(x);
         }});
-        publicos=publicos.slice(0,40);
+        publicos=publicos.slice(0,60);
       }}
-      grade.innerHTML=doCatalogo.map(function(x){{
-          return botaoStatusEmoji(x,x.codigo||"",
-            x.servidor||"servidor dela",true);
-        }}).join("")+publicos.map(function(x){{
-          return botaoStatusEmoji(x,":"+normNomeEmoji(x.nome)+":",
-            "público",true);
-        }}).join("");
+      caixa.innerHTML=
+        secaoStatusEmoji(textoEs("Frequently used","Frequentes"),frequentes)+
+        secaoStatusEmoji(textoEs("From her servers","Dos servidores dela"),
+          doCatalogo.map(function(x){{
+            return botaoStatusEmoji(x,x.codigo||"",
+              x.servidor||textoEs("her server","servidor dela"));
+          }}).join(""))+
+        secaoStatusEmoji(textoEs("From the internet (emoji.gg)",
+                                 "Da internet (emoji.gg)"),
+          publicos.map(function(x){{
+            return botaoStatusEmoji(x,":"+normNomeEmoji(x.nome)+":",
+              textoEs("public","público"));
+          }}).join(""));
       if(st){{
-        if(statusBuscaBuscando && statusBuscaTermo!==termoBruto){{
-          st.textContent=doCatalogo.length+" dos servidores dela pra '"+
-            termoBruto+"'. Buscando públicos no emoji.gg…";
-        }}else if(!doCatalogo.length && !publicos.length){{
-          st.textContent="Nenhum emoji com '"+termoBruto+"'. Tenta "+
-            "outra palavra — em inglês acha mais, tipo cat, pepe "+
-            "ou heart.";
+        if(!termo){{
+          st.textContent=textoEs(
+            "Type the emoji name: results show as you type. English finds more, like cat, pepe or heart.",
+            "Digita o nome do emoji: aparece enquanto digita. Em inglês acha mais, tipo cat, pepe ou heart.");
+        }}else if(statusBuscaBuscando && statusBuscaTermo!==termoBruto){{
+          st.textContent=textoEs("Searching the internet for '",
+            "Buscando na internet por '")+termoBruto+"'…";
+        }}else if(!frequentes && !doCatalogo.length && !publicos.length){{
+          st.textContent=textoEs("No emoji named '",
+            "Nenhum emoji com '")+termoBruto+textoEs(
+            "'. Try another word — English finds more, like cat, pepe or heart.",
+            "'. Tenta outra palavra — em inglês acha mais, tipo cat, pepe ou heart.");
         }}else{{
-          st.textContent=doCatalogo.length+" dos servidores dela e "+
-            publicos.length+" públicos pra '"+termoBruto+
-            "'. Toca num pra escolher pro status.";
+          st.textContent=doCatalogo.length+textoEs(
+            " from her servers and "," dos servidores dela e ")+
+            publicos.length+textoEs(" from the internet for '",
+            " da internet pra '")+termoBruto+textoEs(
+            "'. Tap one to choose it.","'. Toca num pra escolher.");
         }}
       }}
     }}
@@ -2998,11 +3085,61 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
           statusBuscaPublicos=[]; statusBuscaTermo=termo;
           renderStatusEmojis();
           var st=$("emoji-status-busca-status");
-          if(st) st.textContent=(erro.message||"Não consegui buscar "+
-            "os públicos agora.")+" Os dos servidores dela continuam "+
-            "aqui embaixo.";
+          if(st) st.textContent=(erro.message||textoEs(
+            "Couldn't search the internet right now.",
+            "Não consegui buscar na internet agora."))+textoEs(
+            " Her server emojis are still here.",
+            " Os dos servidores dela continuam aqui.");
         }});
     }}
+    function nomeEmojiStatusAtual(v){{
+      v=(v||"").trim(); if(!v) return "";
+      var m=v.match(/^<a?:([A-Za-z0-9_]+):\\d+>$/);
+      if(m) return ":"+m[1]+":";
+      if(/^:[A-Za-z0-9_]+:$/.test(v)) return v;
+      var comum=EMOJIS_FREQUENTES.filter(function(e){{return e[0]===v}})[0];
+      return comum?comum[1]:v;
+    }}
+    function atualizarBotaoEmojiStatus(){{
+      var campo=$("f-emoji-status"); if(!campo) return;
+      var v=(campo.value||"").trim();
+      var caixa=$("emoji-status-atual-emoji"),
+          nome=$("emoji-status-atual-nome"),
+          tirar=$("emoji-status-tirar");
+      if(caixa) caixa.innerHTML=v?emojiValorHtml(v).trim():"🙂";
+      if(nome) nome.textContent=v?nomeEmojiStatusAtual(v)
+        :textoEs("Choose emoji","Escolher emoji");
+      if(tirar) tirar.disabled=!v;
+    }}
+    function tirarEmojiDoTextoAtividade(){{
+      // Emoji do status é do lado do texto, nunca dentro: se ficou
+      // um :nome:/código antigo dentro da atividade, sai daí pra
+      // não voltar sozinho ao salvar (o emoji bugado dele).
+      var campo=$("f-atividade"); if(!campo) return;
+      var limpo=primeiroEmojiAtividade(campo.value).texto;
+      if(limpo===campo.value) return;
+      campo.value=limpo;
+      if(typeof renderizarEditor==="function") renderizarEditor(campo);
+      campo.dispatchEvent(new Event("input",{{bubbles:true}}));
+    }}
+    function definirEmojiStatus(valor){{
+      var campo=$("f-emoji-status"); if(!campo) return;
+      campo.value=valor||"";
+      tirarEmojiDoTextoAtividade();
+      campo.dispatchEvent(new Event("input",{{bubbles:true}}));
+      atualizarBotaoEmojiStatus(); renderStatusEmojis(); atualizar();
+    }}
+    if($("emoji-status-abrir")) $("emoji-status-abrir").addEventListener("click",function(){{
+      var painel=$("emoji-status-painel"); if(!painel) return;
+      var abrir=painel.style.display==="none";
+      painel.style.display=abrir?"block":"none";
+      this.setAttribute("aria-expanded",abrir?"true":"false");
+      if(abrir){{renderStatusEmojis();
+        var busca=$("emoji-status-busca"); if(busca) busca.focus();}}
+    }});
+    if($("emoji-status-tirar")) $("emoji-status-tirar").addEventListener("click",function(){{
+      definirEmojiStatus("");
+    }});
     if($("emoji-status-busca")){{
       $("emoji-status-busca").addEventListener("input",function(){{
         if(statusBuscaTimer) clearTimeout(statusBuscaTimer);
@@ -3011,16 +3148,16 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         renderStatusEmojis();
         var termo=($("emoji-status-busca").value||"").trim();
         if(termo.length>=2)
-          statusBuscaTimer=setTimeout(buscarStatusPublicos,500);
+          statusBuscaTimer=setTimeout(buscarStatusPublicos,450);
       }});
     }}
-    if($("emoji-status-grade")) $("emoji-status-grade").addEventListener("click",function(e){{
+    if($("emoji-status-secoes")) $("emoji-status-secoes").addEventListener("click",function(e){{
       var b=e.target.closest("button[data-valor-status]"); if(!b) return;
-      var campo=$("f-emoji-status");
-      campo.value=(campo.value.trim()===b.dataset.valorStatus)
-        ?"":b.dataset.valorStatus;
-      campo.dispatchEvent(new Event("input",{{bubbles:true}}));
-      renderStatusEmojis(); atualizar();
+      definirEmojiStatus(b.dataset.valorStatus);
+      var painel=$("emoji-status-painel");
+      if(painel) painel.style.display="none";
+      var abrir=$("emoji-status-abrir");
+      if(abrir) abrir.setAttribute("aria-expanded","false");
     }});
     function semAcento(t){{
       return (t||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
@@ -3192,7 +3329,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     function camposRascunho(){{
       return Array.prototype.slice.call(
         document.querySelectorAll("#form input, #form textarea, #form select"))
-        .filter(function(el){{return el.name && el.type!=="file" && el.type!=="password" && (el.type!=="hidden" || el.id==="f-bio" || el.id==="f-atividade")}});
+        .filter(function(el){{return el.name && el.type!=="file" && el.type!=="password" && (el.type!=="hidden" || el.id==="f-bio" || el.id==="f-atividade" || el.id==="f-emoji-status")}});
     }}
     function salvarRascunho(){{
       try{{
