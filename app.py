@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-perfil-discord-v30"
+VERSAO_SITE = "2026-12-30-funcoes-dono-v31"
 # Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
 # False esconde só a aba: backend e catálogo continuam. O seletor
 # de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
@@ -77,7 +77,8 @@ DEFAULT_CONFIG = {
         "ia": True,
         "moderacao": True,
         "voz_call": False,
-        "so_gabriel": True,
+        "responder_outros": True,
+        "so_gabriel": False,
         "avisos_terceiros": True,
         "aviso_servidor_novo": True,
     },
@@ -297,6 +298,9 @@ TRADUCOES_SITE = {
         "Deletes swearing and punishes whoever crosses the line",
     "Voz na call": "Voice in call",
     "Ela fala por voz dentro da call": "She speaks by voice inside the call",
+    "Responder outras pessoas": "Reply to other people",
+    "Ela conversa com quem falar com ela. Você, o dono, ela sempre responde, sem chavinha. Desligado, só você e os autorizados. Administração e suas coisas continuam só suas.":
+        "She talks to whoever talks to her. You, the owner, she always replies to, no switch. Off, only you and the authorized people. Administration and your things stay yours only.",
     "Responder só ao Gabriel": "Reply only to Gabriel",
     "Ignora todo mundo, menos você e os autorizados":
         "Ignores everyone except you and the authorized people",
@@ -1211,13 +1215,13 @@ STATUS_OPTIONS = [
     ("streaming", "🟣 Transmitindo (Twitch)"),
 ]
 
+# Aba Funções: só o que é função dela pra qualquer servidor. Moderação
+# mora na aba Moderação; avisos de terceiros/servidor novo são coisa do
+# dono (ela resolve no privado dele) e não aparecem no site — salvar
+# aqui nunca desliga esses avisos nem apaga a config deles.
 FUNCOES = [
     ("ia", "Inteligência artificial", "Ela conversa e responde como gente"),
-    ("moderacao", "Moderação", "Apaga xingamento e castiga quem passar do limite"),
     ("voz_call", "Voz na call", "Ela fala por voz dentro da call"),
-    ("so_gabriel", "Responder só ao Gabriel", "Ignora todo mundo, menos você e os autorizados"),
-    ("avisos_terceiros", "Avisos de terceiros", "Te avisa no privado quando alguém tenta falar com ela"),
-    ("aviso_servidor_novo", "Aviso de servidor novo", "Te avisa quando colocarem ela em um servidor"),
 ]
 
 
@@ -2319,7 +2323,12 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         {funcoes_html}</section>
 
       <section class="{cls_sec('autorizados')}" id="aba-autorizados"><h2><span class="h2-ico">💬</span>Quem pode falar com ela</h2>
-        <p class="aba-desc">Além de você, quem ela escuta — e a palavra secreta pra ela te reconhecer.</p><div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">👥</span>Pessoas autorizadas</h3></div>
+        <p class="aba-desc">Além de você, quem ela escuta — e a palavra secreta pra ela te reconhecer.</p>
+        <input type="hidden" name="responder_outros_presente" value="1">
+        <div class="row"><span>Responder outras pessoas<small>Ela conversa com quem falar com ela. Você, o dono, ela sempre responde, sem chavinha. Desligado, só você e os autorizados. Administração e suas coisas continuam só suas.</small></span>
+          <label class="switch"><input type="checkbox" name="funcao_responder_outros"{" checked" if f.get("responder_outros", True) else ""}>
+          <span class="slider"></span></label></div>
+        <div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">👥</span>Pessoas autorizadas</h3></div>
         <label>Uma pessoa por linha: ID do Discord e, se quiser, o nome</label>
         <textarea name="autorizados" placeholder="123456789012345678 Maria">{esc(autorizados_txt)}</textarea>
         <div class="hint">Você, Gabriel, sempre pode. Aqui vão só as outras pessoas. O ID você pega tocando no perfil da pessoa com o Modo Desenvolvedor ligado.</div>
@@ -2333,7 +2342,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       </section>
 
       <section class="{cls_sec('moderacao')}" id="aba-moderacao"><h2><span class="h2-ico">🛡️</span>Moderação</h2>
-        <p class="aba-desc">O que ela faz quando alguém escreve palavra proibida no servidor.</p><div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🚫</span>Palavras proibidas</h3></div>
+        <p class="aba-desc">O que ela faz quando alguém escreve palavra proibida no servidor.</p>
+        <div class="row"><span>Moderação<small>Apaga xingamento e castiga quem passar do limite</small></span>
+          <label class="switch"><input type="checkbox" name="funcao_moderacao"{" checked" if f.get("moderacao", True) else ""}>
+          <span class="slider"></span></label></div>
+        <div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🚫</span>Palavras proibidas</h3></div>
         <label>Palavras bloqueadas (uma por linha)</label>
         <textarea name="palavras">{esc(palavras_txt)}</textarea>
         <div class="hint">Se alguém escrever uma dessas, ela age na hora. Você nunca é castigado.</div>
@@ -4020,6 +4033,12 @@ class Handler(BaseHTTPRequestHandler):
 
             for key, _label, _desc in FUNCOES:
                 cfg["funcoes"][key] = ("funcao_" + key) in fields
+            if "funcao_moderacao" in fields or "palavras" in fields:
+                cfg["funcoes"]["moderacao"] = "funcao_moderacao" in fields
+            if "responder_outros_presente" in fields:
+                cfg["funcoes"]["responder_outros"] = \
+                    "funcao_responder_outros" in fields
+                cfg["funcoes"]["so_gabriel"] = False
 
             if "idioma" in fields:
                 cfg["idioma"] = normalizar_idioma(fields.get("idioma"))
