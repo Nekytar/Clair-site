@@ -32,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-idiomas-v24"
+VERSAO_SITE = "2026-12-30-automod-v25"
 # Gabriel não gostou da aba Emojis nem dos controles de emoji do
 # status na aba Perfil e pediu tirar por enquanto ("depois bota
 # depois"). False esconde só a interface: backend, catálogo e o
@@ -88,6 +88,28 @@ DEFAULT_CONFIG = {
         "avisar_gabriel": True,
         "mute_minutos": [2, 3, 4, 5],
         "banir_na_vez": 5,
+    },
+    # AutoMod (aba própria, estilo painel de bot de moderação): cada
+    # fiscalização tem liga/desliga e ação ("apagar", "avisar" ou
+    # "apagar_avisar"). Tudo nasce DESLIGADO: Gabriel liga no site.
+    "automod": {
+        "palavras": {"ligado": False, "lista": [], "acao": "apagar_avisar"},
+        "repetido": {"ligado": False, "vezes": 3, "segundos": 60,
+                     "acao": "apagar_avisar"},
+        "convites": {"ligado": False, "acao": "apagar_avisar"},
+        "links": {"ligado": False, "permitidos": [], "acao": "apagar_avisar"},
+        "maiusculas": {"ligado": False, "porcentagem": 70,
+                       "acao": "apagar_avisar"},
+        "excesso": {"ligado": False, "emojis": 10, "spoilers": 5,
+                    "mencoes": 5, "acao": "apagar_avisar"},
+        "zalgo": {"ligado": False, "acao": "apagar_avisar"},
+        "antispam": {"ligado": False, "mensagens": 5, "segundos": 5,
+                     "acao": "apagar_avisar"},
+        # Escalada dos avisos: 0 = desligado (padrão seguro).
+        "escalada": {"silenciar_apos": 0, "silenciar_minutos": 10,
+                     "banir_apos": 0},
+        "canais_isentos": [],   # nome ou ID do canal, um por linha
+        "cargos_isentos": [],   # nome ou ID do cargo, um por linha
     },
     "bem_vindos": {
         "ligado": False,
@@ -233,8 +255,8 @@ TRADUCOES_SITE = {
     "formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.":
         "format markdown (no real **bold**) — that's why B, I and code here become Unicode fonts, and stylized fonts work. Spoiler, quote and heading are bio only.",
     "Funções": "Features",
-    "Liga e desliga o que ela faz. Chavinha acesa em vermelho = ligado.":
-        "Turn what she does on and off. Switch lit in red = on.",
+    "Liga e desliga o que ela faz. Chavinha acesa em dourado = ligado.":
+        "Turn what she does on and off. Switch lit in gold = on.",
     "Idiomas": "Languages",
     "Língua da Clair": "Clair's language",
     "Português (língua materna)": "Português (native language)",
@@ -385,6 +407,71 @@ TRADUCOES_SITE = {
         "Saved! She'll pick it up in a few seconds 🖤",
     "Teste pedido! Ela manda em poucos segundos 🖤":
         "Test requested! She'll send it in a few seconds 🖤",
+    # Aba AutoMod
+    "🤖 AutoMod": "🤖 AutoMod",
+    "AutoMod": "AutoMod",
+    "Fiscalização automática das mensagens do servidor. Cada regra tem sua chavinha: tudo nasce desligado, você liga o que quiser. Você nunca é castigado.":
+        "Automatic watch over server messages. Each rule has its own switch: everything starts off, you turn on what you want. You are never punished.",
+    "O que fazer quando pegar": "What to do when it catches something",
+    "Apagar a mensagem": "Delete the message",
+    "Avisar a pessoa": "Warn the person",
+    "Apagar e avisar": "Delete and warn",
+    "Palavras proibidas do AutoMod": "AutoMod forbidden words",
+    "Se alguém escrever uma dessas palavras no servidor, ela age na hora.":
+        "If someone writes one of these words in the server, she acts right away.",
+    "Texto repetido": "Repeated text",
+    "A mesma mensagem repetida várias vezes seguidas.":
+        "The same message repeated several times in a row.",
+    "Repetições pra pegar": "Repetitions to catch",
+    "Em quantos segundos": "Within how many seconds",
+    "Convites de servidor": "Server invites",
+    "Apaga convite de outro servidor do Discord (discord.gg/…).":
+        "Deletes invites to other Discord servers (discord.gg/…).",
+    "Links externos": "External links",
+    "Pega link de site na mensagem, menos os permitidos abaixo.":
+        "Catches website links in messages, except the allowed ones below.",
+    "Links permitidos (um por linha)": "Allowed links (one per line)",
+    "ex.: youtube.com": "e.g. youtube.com",
+    "Site que pode passar, mesmo com a regra ligada. Pode ser só o nome do site, tipo youtube.com.":
+        "Sites that may pass even with the rule on. Just the site name is fine, like youtube.com.",
+    "Excesso de maiúsculas": "Excessive caps",
+    "Mensagem gritando, quase tudo em letra maiúscula.":
+        "Shouting messages, almost all in capital letters.",
+    "Porcentagem de maiúsculas pra pegar": "Caps percentage to catch",
+    "70 quer dizer: se 70% das letras forem maiúsculas, ela pega. Mensagem curtinha não conta.":
+        "70 means: if 70% of the letters are capitals, she catches it. Very short messages don't count.",
+    "Excesso de emojis, spoilers e menções": "Excessive emojis, spoilers and mentions",
+    "Mensagem lotada de emoji, spoiler ou marcando gente demais.":
+        "Messages stuffed with emojis, spoilers or mentioning too many people.",
+    "Máximo de emojis": "Max emojis",
+    "Máximo de spoilers": "Max spoilers",
+    "Máximo de menções": "Max mentions",
+    "Texto zalgo": "Zalgo text",
+    "Aquele texto todo deformado, cheio de risquinho em cima e embaixo das letras.":
+        "That deformed text full of little marks above and below the letters.",
+    "Anti-spam": "Anti-spam",
+    "Muita mensagem em pouco tempo, da mesma pessoa.":
+        "Too many messages in a short time, from the same person.",
+    "Mensagens pra pegar": "Messages to catch",
+    "Escalada dos avisos": "Warning escalation",
+    "Cada aviso conta. Depois de tantos avisos, ela silencia ou bane. Zero desliga.":
+        "Each warning counts. After so many warnings, she silences or bans. Zero turns it off.",
+    "Silenciar depois de quantos avisos (0 = desligado)":
+        "Silence after how many warnings (0 = off)",
+    "Silêncio de quantos minutos": "Silence for how many minutes",
+    "Banir depois de quantos avisos (0 = desligado)":
+        "Ban after how many warnings (0 = off)",
+    "Exceções": "Exemptions",
+    "Onde e quem o AutoMod não fiscaliza. Você sempre fica de fora do castigo.":
+        "Where and who AutoMod doesn't watch. You are always exempt from punishment.",
+    "Canais isentos (um por linha: nome ou ID)":
+        "Exempt channels (one per line: name or ID)",
+    "ex.: comandos-bot": "e.g. bot-commands",
+    "Cargos isentos (um por linha: nome ou ID)":
+        "Exempt roles (one per line: name or ID)",
+    "ex.: Moderador": "e.g. Moderator",
+    "Quem tiver um desses cargos pode escrever sem o AutoMod pegar.":
+        "Anyone with one of these roles can write without AutoMod catching it.",
 }
 
 _lock = threading.Lock()
@@ -826,6 +913,107 @@ bottom:calc(96px + env(safe-area-inset-bottom))}
 .msg{line-height:1.45}
 @media(max-width:560px){.grupo-desc{margin-left:0}.tabs button{padding:11px 13px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* ===== Visual v25: preto profundo com dourado elegante =====
+   Gabriel achou a repaginada anterior igual (vermelho de sempre) e
+   pediu algo diferente e caprichado: preto com dourado. Este bloco
+   troca a identidade inteira: fundo, olhos, título, bordas, abas,
+   switches, botões e detalhes. As prévias estilo Discord continuam
+   com as cores do Discord, pra continuarem fiéis. */
+:root{--ouro:#c9a227;--ouro-claro:#e8c766;--ouro-brilho:#f5d67b;
+--ouro-escuro:#8a6d1a;--borda:rgba(201,162,39,.38);--texto:#f3ead2;
+--muted:#b8a888;--fundo:#060505;--painel:#100d08}
+body{background:var(--fundo);color:var(--texto);
+background-image:radial-gradient(ellipse at 50% -12%,rgba(201,162,39,.20) 0%,rgba(60,45,10,.28) 34%,#060505 68%)}
+.eyes{color:var(--ouro-brilho);text-shadow:0 0 10px rgba(232,199,102,.95),0 0 30px rgba(201,162,39,.65)}
+h1{background:linear-gradient(180deg,#f9e7ae 0%,var(--ouro-claro) 45%,var(--ouro) 72%,#9a7b1e 100%);
+-webkit-background-clip:text;background-clip:text;color:transparent;
+filter:drop-shadow(0 2px 10px rgba(201,162,39,.35))}
+.sub{color:var(--ouro-claro)}
+.card{background:linear-gradient(180deg,rgba(26,21,12,.97),rgba(12,10,6,.97));
+border:1px solid var(--borda);border-radius:18px;
+box-shadow:0 14px 38px rgba(0,0,0,.65),inset 0 1px 0 rgba(245,214,123,.14),0 0 0 1px rgba(0,0,0,.4)}
+.card h2{color:#f7ead0}
+.card h2 .h2-ico{filter:drop-shadow(0 0 6px rgba(201,162,39,.55))}
+.aba-desc{color:var(--muted)}
+.grupo{border-top:1px solid rgba(201,162,39,.22)}
+.grupo-titulo{color:var(--ouro-claro)}
+.grupo-titulo .g-ico{background:linear-gradient(180deg,#241b0a,#171208);
+border:1px solid rgba(201,162,39,.55);box-shadow:inset 0 1px 0 rgba(245,214,123,.25),0 4px 12px rgba(0,0,0,.45)}
+.grupo-desc{color:var(--muted)}
+label{color:#efe3c2}
+.hint{color:#a5936f}
+input[type=text],input[type=password],textarea,select{background:#0b0906;
+border:1px solid rgba(201,162,39,.34);color:#f7efdb}
+input[type=text]:focus,input[type=password]:focus,textarea:focus,select:focus{
+border-color:var(--ouro-claro);box-shadow:0 0 0 3px rgba(201,162,39,.30);outline:none}
+input[type=color]{background:#0b0906;border:1px solid rgba(201,162,39,.34)}
+input[type=file]{background:#0b0906;border:1px dashed rgba(201,162,39,.55);color:#efe3c2}
+input[type=file]::file-selector-button{background:linear-gradient(180deg,#2a2010,#1a1408);
+color:var(--ouro-brilho);border:1px solid rgba(201,162,39,.6)}
+input[type=range]{accent-color:var(--ouro)}
+.row{border-bottom:1px solid rgba(201,162,39,.16)}
+.row small{color:#a5936f}
+.slider{background:#2a2417;border:1px solid rgba(201,162,39,.28)}
+.slider:before{background:#8d7c52}
+.switch input:checked + .slider{background:linear-gradient(180deg,var(--ouro-claro),var(--ouro-escuro));
+border-color:var(--ouro-brilho)}
+.switch input:checked + .slider:before{background:#fff6d8;
+box-shadow:0 0 14px rgba(232,199,102,.95)}
+.switch input:focus-visible + .slider{box-shadow:0 0 0 3px rgba(201,162,39,.5)}
+.btn{background:linear-gradient(180deg,#f0d27c 0%,var(--ouro) 55%,#a07f1d 100%);
+color:#1d1503;font-weight:700;border:1px solid #f5d67b;
+box-shadow:0 10px 26px rgba(201,162,39,.35),inset 0 1px 0 rgba(255,246,216,.8)}
+.btn:active{transform:scale(.99)}
+.btn.teste{background:linear-gradient(180deg,#241b0a,#14100a);
+border:1px solid rgba(201,162,39,.65);color:var(--ouro-brilho);box-shadow:none}
+.tabs{background:rgba(6,5,5,.96);border-bottom:1px solid rgba(201,162,39,.25)}
+.tabs button{background:#14100a;color:#e6d7ae;border:1px solid rgba(201,162,39,.34)}
+.tabs button.ativa{background:linear-gradient(180deg,#f0d27c,var(--ouro) 60%,#a07f1d);
+color:#1d1503;border-color:#f5d67b;box-shadow:0 6px 20px rgba(201,162,39,.45)}
+.savebar{background:rgba(6,5,5,.97);border-top:1px solid rgba(201,162,39,.4)}
+.toast{background:#171208;border:1px solid var(--ouro);color:#f7ead0;
+box-shadow:0 10px 30px rgba(0,0,0,.65),0 0 18px rgba(201,162,39,.35)}
+.msg.ok{background:#141a0d;border:1px solid rgba(154,190,90,.55);color:#d8efb8}
+.msg.err{background:#221008;border:1px solid rgba(232,150,80,.6);color:#ffd9b3}
+.prev-label{color:var(--ouro-claro)}
+.pbanner{background:linear-gradient(135deg,#171208,#8a6d1a)}
+img.preview{border-color:var(--ouro)}
+a{color:var(--ouro-brilho)}
+.off-note{color:#ffcf9e}
+.testbox{border:1px dashed rgba(201,162,39,.6);background:rgba(201,162,39,.07)}
+.ajuste-valor{color:var(--ouro-brilho)}
+.varchip{background:#171208;color:#efe3c2;border:1px solid rgba(201,162,39,.5)}
+.varchip:active{background:var(--ouro);color:#1d1503}
+details.bloco{border:1px solid rgba(201,162,39,.3)}
+details.bloco>summary{color:#f7ead0}
+details.bloco>summary:after{color:var(--ouro-claro)}
+.bv-sticky{background:rgba(12,10,6,.97);border:1px solid rgba(201,162,39,.35)}
+.selo-exemplo{background:#241b0a;color:var(--ouro-brilho);border:1px solid rgba(201,162,39,.55)}
+.emoji-item{background:#14100a;border:1px solid rgba(201,162,39,.3)}
+.emoji-item .enome{color:#efe3c2}
+.emoji-item .eserv{color:#a5936f}
+.emoji-item .eanim{color:var(--ouro-brilho)}
+.emoji-item button{background:#1d1608;color:var(--ouro-brilho);border:1px solid rgba(201,162,39,.55)}
+.emoji-item button:active{background:var(--ouro);color:#1d1503}
+.emoji-status-grade button{background:#14100a;border:1px solid rgba(201,162,39,.3)}
+.emoji-status-grade button:active,.emoji-status-grade button.escolhido{
+border-color:var(--ouro-brilho);background:#241b0a}
+.emoji-status-grade button .enome-status{color:#e6d7ae}
+.emoji-status-grade button .eorigem-status{color:#a5936f}
+.recorte-palco{background:#0b0906;border:1px solid rgba(201,162,39,.34)}
+.recorte input[type=range]{accent-color:var(--ouro)}
+.editor-barra button{background:#14100a;color:#f7efdb;border:1px solid rgba(201,162,39,.34)}
+.editor-barra button:active{background:var(--ouro);color:#1d1503}
+.contador{color:#a5936f}
+.contador.estourou{color:#ffcf9e}
+.emoji-sugestoes button{background:#14100a;color:#f7efdb;border:1px solid rgba(201,162,39,.5)}
+.editor-visual{background:#0b0906;border:1px solid rgba(201,162,39,.34);color:#f7efdb}
+.editor-visual:focus{border-color:var(--ouro-claro);box-shadow:0 0 0 3px rgba(201,162,39,.30)}
+.editor-visual:empty:before{color:#7d6f4e}
+.login .card{border-color:rgba(232,199,102,.6);
+box-shadow:0 18px 48px rgba(0,0,0,.7),0 0 34px rgba(201,162,39,.22),inset 0 1px 0 rgba(245,214,123,.2)}
+::selection{background:rgba(201,162,39,.45)}
 """
 
 
@@ -1548,6 +1736,116 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     mutes = m.get("mute_minutos", [2, 3, 4, 5])
     mutes_txt = ", ".join(str(x) for x in mutes)
 
+    # ---- aba AutoMod: cada fiscalização com chavinha e ação ----
+    am_cfg = cfg.get("automod") or {}
+    def _am(chave):
+        base = dict(DEFAULT_CONFIG["automod"].get(chave) or {})
+        valor = am_cfg.get(chave)
+        if isinstance(valor, dict):
+            base.update(valor)
+        return base
+    def _am_num(valor, padrao, minimo, maximo):
+        try:
+            return max(minimo, min(maximo, int(round(float(valor)))))
+        except (TypeError, ValueError):
+            return padrao
+    def _am_acao_opts(atual):
+        atual = atual if atual in ("apagar", "avisar", "apagar_avisar") \
+            else "apagar_avisar"
+        return "".join(
+            f'<option value="{v}"{" selected" if atual == v else ""}>{rotulo}</option>'
+            for v, rotulo in (("apagar", "Apagar a mensagem"),
+                              ("avisar", "Avisar a pessoa"),
+                              ("apagar_avisar", "Apagar e avisar")))
+    def _am_bloco(ico, titulo, desc, chave, campos_html=""):
+        c = _am(chave)
+        return f"""
+<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">{ico}</span>{titulo}</h3><div class="grupo-desc">{desc}</div></div>
+        <div class="row"><span>{titulo}</span>
+          <label class="switch"><input type="checkbox" name="am_{chave}_ligado"{" checked" if c.get("ligado") else ""}>
+          <span class="slider"></span></label></div>
+        {campos_html}
+        <label>O que fazer quando pegar</label>
+        <select name="am_{chave}_acao">{_am_acao_opts(c.get("acao"))}</select>"""
+    am_palavras = _am("palavras")
+    am_repetido = _am("repetido")
+    am_links = _am("links")
+    am_maiusculas = _am("maiusculas")
+    am_excesso = _am("excesso")
+    am_antispam = _am("antispam")
+    am_escalada = _am("escalada")
+    automod_html = (
+        '<input type="hidden" name="am_presente" value="1">'
+        + _am_bloco(
+            "🚫", "Palavras proibidas do AutoMod",
+            "Se alguém escrever uma dessas palavras no servidor, ela age na hora.",
+            "palavras",
+            f"""<label>Palavras bloqueadas (uma por linha)</label>
+        <textarea name="am_palavras_lista">{esc(chr(10).join(str(x) for x in am_palavras.get("lista") or []))}</textarea>""")
+        + _am_bloco(
+            "🔁", "Texto repetido",
+            "A mesma mensagem repetida várias vezes seguidas.",
+            "repetido",
+            f"""<label>Repetições pra pegar</label>
+        <input type="text" name="am_repetido_vezes" inputmode="numeric" value="{_am_num(am_repetido.get("vezes"), 3, 2, 20)}">
+        <label>Em quantos segundos</label>
+        <input type="text" name="am_repetido_segundos" inputmode="numeric" value="{_am_num(am_repetido.get("segundos"), 60, 5, 3600)}">""")
+        + _am_bloco(
+            "✉️", "Convites de servidor",
+            "Apaga convite de outro servidor do Discord (discord.gg/…).",
+            "convites")
+        + _am_bloco(
+            "🔗", "Links externos",
+            "Pega link de site na mensagem, menos os permitidos abaixo.",
+            "links",
+            f"""<label>Links permitidos (um por linha)</label>
+        <textarea name="am_links_permitidos" placeholder="ex.: youtube.com">{esc(chr(10).join(str(x) for x in am_links.get("permitidos") or []))}</textarea>
+        <div class="hint">Site que pode passar, mesmo com a regra ligada. Pode ser só o nome do site, tipo youtube.com.</div>""")
+        + _am_bloco(
+            "🔠", "Excesso de maiúsculas",
+            "Mensagem gritando, quase tudo em letra maiúscula.",
+            "maiusculas",
+            f"""<label>Porcentagem de maiúsculas pra pegar</label>
+        <input type="text" name="am_maiusculas_porcentagem" inputmode="numeric" value="{_am_num(am_maiusculas.get("porcentagem"), 70, 10, 100)}">
+        <div class="hint">70 quer dizer: se 70% das letras forem maiúsculas, ela pega. Mensagem curtinha não conta.</div>""")
+        + _am_bloco(
+            "🎉", "Excesso de emojis, spoilers e menções",
+            "Mensagem lotada de emoji, spoiler ou marcando gente demais.",
+            "excesso",
+            f"""<label>Máximo de emojis</label>
+        <input type="text" name="am_excesso_emojis" inputmode="numeric" value="{_am_num(am_excesso.get("emojis"), 10, 1, 100)}">
+        <label>Máximo de spoilers</label>
+        <input type="text" name="am_excesso_spoilers" inputmode="numeric" value="{_am_num(am_excesso.get("spoilers"), 5, 1, 50)}">
+        <label>Máximo de menções</label>
+        <input type="text" name="am_excesso_mencoes" inputmode="numeric" value="{_am_num(am_excesso.get("mencoes"), 5, 1, 50)}">""")
+        + _am_bloco(
+            "🌀", "Texto zalgo",
+            "Aquele texto todo deformado, cheio de risquinho em cima e embaixo das letras.",
+            "zalgo")
+        + _am_bloco(
+            "🌊", "Anti-spam",
+            "Muita mensagem em pouco tempo, da mesma pessoa.",
+            "antispam",
+            f"""<label>Mensagens pra pegar</label>
+        <input type="text" name="am_antispam_mensagens" inputmode="numeric" value="{_am_num(am_antispam.get("mensagens"), 5, 2, 50)}">
+        <label>Em quantos segundos</label>
+        <input type="text" name="am_antispam_segundos" inputmode="numeric" value="{_am_num(am_antispam.get("segundos"), 5, 1, 600)}">""")
+        + f"""
+<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">⚖️</span>Escalada dos avisos</h3><div class="grupo-desc">Cada aviso conta. Depois de tantos avisos, ela silencia ou bane. Zero desliga.</div></div>
+        <label>Silenciar depois de quantos avisos (0 = desligado)</label>
+        <input type="text" name="am_escalada_silenciar_apos" inputmode="numeric" value="{_am_num(am_escalada.get("silenciar_apos"), 0, 0, 50)}">
+        <label>Silêncio de quantos minutos</label>
+        <input type="text" name="am_escalada_silenciar_minutos" inputmode="numeric" value="{_am_num(am_escalada.get("silenciar_minutos"), 10, 1, 40320)}">
+        <label>Banir depois de quantos avisos (0 = desligado)</label>
+        <input type="text" name="am_escalada_banir_apos" inputmode="numeric" value="{_am_num(am_escalada.get("banir_apos"), 0, 0, 50)}">
+<div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🕊️</span>Exceções</h3><div class="grupo-desc">Onde e quem o AutoMod não fiscaliza. Você sempre fica de fora do castigo.</div></div>
+        <label>Canais isentos (um por linha: nome ou ID)</label>
+        <textarea name="am_canais_isentos" placeholder="ex.: comandos-bot">{esc(chr(10).join(str(x) for x in am_cfg.get("canais_isentos") or []))}</textarea>
+        <label>Cargos isentos (um por linha: nome ou ID)</label>
+        <textarea name="am_cargos_isentos" placeholder="ex.: Moderador">{esc(chr(10).join(str(x) for x in am_cfg.get("cargos_isentos") or []))}</textarea>
+        <div class="hint">Quem tiver um desses cargos pode escrever sem o AutoMod pegar.</div>"""
+    )
+
     _v = esc(cfg.get("atualizado_em") or "0")
     foto_src = f"/img/foto?v={_v}" if p.get("foto_base64") else ""
     banner_src = f"/img/banner?v={_v}" if p.get("banner_base64") else ""
@@ -1661,7 +1959,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     teste_cfg = bv.get("teste") or {}
     teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
     abas_validas = ("perfil", "funcoes", "bemvindos", "autorizados",
-                    "moderacao") + (("emojis",) if MOSTRAR_EMOJIS_UI else ())
+                    "moderacao", "automod") + (("emojis",) if MOSTRAR_EMOJIS_UI else ())
     if aba not in abas_validas:
         aba = "bemvindos" if msg.startswith("Teste pedido") else "perfil"
     try:
@@ -1734,6 +2032,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <button type="button" data-aba="bemvindos"{cls_btn("bemvindos")}>👋 Bem-vindos</button>
         <button type="button" data-aba="autorizados"{cls_btn("autorizados")}>💬 Quem pode falar</button>
         <button type="button" data-aba="moderacao"{cls_btn("moderacao")}>🛡️ Moderação</button>
+        <button type="button" data-aba="automod"{cls_btn("automod")}>🤖 AutoMod</button>
         {btn_emojis_html}
       </nav>
 
@@ -1807,7 +2106,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       </section>
 
       <section class="{cls_sec('funcoes')}" id="aba-funcoes"><h2><span class="h2-ico">⚙️</span>Funções</h2>
-        <p class="aba-desc">Liga e desliga o que ela faz. Chavinha acesa em vermelho = ligado.</p>
+        <p class="aba-desc">Liga e desliga o que ela faz. Chavinha acesa em dourado = ligado.</p>
         {idiomas_html}
         {funcoes_html}</section>
 
@@ -1843,6 +2142,11 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <label>Banir na vez número</label>
         <input type="text" name="banir_na_vez" inputmode="numeric" value="{esc(m.get('banir_na_vez',5))}">
         <div class="hint">Na vez que você escolher, ela bane a pessoa de vez.</div>
+      </section>
+
+      <section class="{cls_sec('automod')}" id="aba-automod"><h2><span class="h2-ico">🤖</span>AutoMod</h2>
+        <p class="aba-desc">Fiscalização automática das mensagens do servidor. Cada regra tem sua chavinha: tudo nasce desligado, você liga o que quiser. Você nunca é castigado.</p>
+        {automod_html}
       </section>
 
       <section class="{cls_sec('bemvindos')}" id="aba-bemvindos"><h2><span class="h2-ico">👋</span>Bem-vindos</h2>
@@ -3392,6 +3696,56 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 pass
 
+            # AutoMod: só mexe se o formulário trouxe a aba (página
+            # antiga em cache não apaga o que já estava salvo).
+            if "am_presente" in fields:
+                def _am_int(campo, padrao, minimo, maximo):
+                    try:
+                        return max(minimo, min(maximo, int(round(float(
+                            fields.get(campo, "") or padrao)))))
+                    except (TypeError, ValueError):
+                        return padrao
+                def _am_linhas(campo, limite=200):
+                    return [x.strip()[:100] for x in
+                            fields.get(campo, "").splitlines()
+                            if x.strip()][:limite]
+                def _am_acao(campo):
+                    valor = fields.get(campo, "").strip()
+                    return valor if valor in ("apagar", "avisar",
+                                               "apagar_avisar") \
+                        else "apagar_avisar"
+                def _am_check(chave, extras):
+                    check = {"ligado": f"am_{chave}_ligado" in fields,
+                             "acao": _am_acao(f"am_{chave}_acao")}
+                    check.update(extras)
+                    return check
+                cfg["automod"] = {
+                    "palavras": _am_check("palavras", {
+                        "lista": _am_linhas("am_palavras_lista", 500)}),
+                    "repetido": _am_check("repetido", {
+                        "vezes": _am_int("am_repetido_vezes", 3, 2, 20),
+                        "segundos": _am_int("am_repetido_segundos", 60, 5, 3600)}),
+                    "convites": _am_check("convites", {}),
+                    "links": _am_check("links", {
+                        "permitidos": _am_linhas("am_links_permitidos")}),
+                    "maiusculas": _am_check("maiusculas", {
+                        "porcentagem": _am_int("am_maiusculas_porcentagem", 70, 10, 100)}),
+                    "excesso": _am_check("excesso", {
+                        "emojis": _am_int("am_excesso_emojis", 10, 1, 100),
+                        "spoilers": _am_int("am_excesso_spoilers", 5, 1, 50),
+                        "mencoes": _am_int("am_excesso_mencoes", 5, 1, 50)}),
+                    "zalgo": _am_check("zalgo", {}),
+                    "antispam": _am_check("antispam", {
+                        "mensagens": _am_int("am_antispam_mensagens", 5, 2, 50),
+                        "segundos": _am_int("am_antispam_segundos", 5, 1, 600)}),
+                    "escalada": {
+                        "silenciar_apos": _am_int("am_escalada_silenciar_apos", 0, 0, 50),
+                        "silenciar_minutos": _am_int("am_escalada_silenciar_minutos", 10, 1, 40320),
+                        "banir_apos": _am_int("am_escalada_banir_apos", 0, 0, 50)},
+                    "canais_isentos": _am_linhas("am_canais_isentos"),
+                    "cargos_isentos": _am_linhas("am_cargos_isentos"),
+                }
+
             import datetime as _dt
             import re as _re
             cor = fields.get("bv_cor", "#e11d2e").strip()
@@ -3519,7 +3873,7 @@ class Handler(BaseHTTPRequestHandler):
             }
             save_config(cfg)
             aba_volta = fields.get("aba_atual", "perfil")
-            if aba_volta not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao") + (("emojis",) if MOSTRAR_EMOJIS_UI else ()):
+            if aba_volta not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao", "automod") + (("emojis",) if MOSTRAR_EMOJIS_UI else ()):
                 aba_volta = "bemvindos" if pedir_teste else "perfil"
             try:
                 pos_volta = max(0, min(100000, int(fields.get("posicao") or 0)))
