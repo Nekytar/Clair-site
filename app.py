@@ -25,6 +25,7 @@ from urllib.request import Request, urlopen
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 EMOJIS_STATE_PATH = os.path.join(BASE_DIR, "emojis-estado.json")
+PERFIL_ATUAL_PATH = os.path.join(BASE_DIR, "perfil-atual.json")
 PORT = int(os.environ.get("PORT", "10000"))
 SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "")
 CLAIR_TOKEN = os.environ.get("CLAIR_TOKEN", "")
@@ -32,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-redesign-v26"
+VERSAO_SITE = "2026-12-30-perfil-atual-v27"
 # Gabriel não gostou da aba Emojis nem dos controles de emoji do
 # status na aba Perfil e pediu tirar por enquanto ("depois bota
 # depois"). False esconde só a interface: backend, catálogo e o
@@ -526,6 +527,57 @@ def save_emojis_state(state):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False)
         os.replace(tmp, EMOJIS_STATE_PATH)
+
+
+# ---------- perfil atual no Discord (publicado pela Clair) ----------
+# Separado da config editável: é só leitura do estado real dela no
+# Discord (foto/banner/username/apelido/status), pra prévia mostrar
+# exatamente como está lá ao carregar a página. Nunca entra na
+# config nem no backup, então não sobrescreve o que Gabriel salvou
+# nem faz a Clair reaplicar imagem antiga. Se o Render resetar, ela
+# republica sozinha em até 1 minuto.
+_RE_FOTO_DISCORD = re.compile(
+    r"https://cdn\.discordapp\.com/(?:avatars/\d+/[A-Za-z0-9_]+"
+    r"\.(?:png|jpg|jpeg|gif|webp)|embed/avatars/\d+\.png)"
+    r"(?:\?size=\d+)?")
+_RE_BANNER_DISCORD = re.compile(
+    r"https://cdn\.discordapp\.com/banners/\d+/[A-Za-z0-9_]+"
+    r"\.(?:png|jpg|jpeg|gif|webp)(?:\?size=\d+)?")
+
+
+def _limpar_perfil_atual(dados):
+    if not isinstance(dados, dict):
+        return None
+    foto = str(dados.get("foto_url") or "")
+    banner = str(dados.get("banner_url") or "")
+    return {
+        "foto_url": foto if _RE_FOTO_DISCORD.fullmatch(foto) else "",
+        "banner_url": banner if _RE_BANNER_DISCORD.fullmatch(banner) else "",
+        "username": str(dados.get("username") or "")[:64],
+        "apelido": str(dados.get("apelido") or "")[:64],
+        "status": str(dados.get("status") or "")[:32],
+        "atualizado_em": str(dados.get("atualizado_em") or "")[:64],
+    }
+
+
+def load_perfil_atual():
+    try:
+        with open(PERFIL_ATUAL_PATH, "r", encoding="utf-8") as f:
+            limpo = _limpar_perfil_atual(json.load(f))
+        if limpo is not None:
+            return limpo
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    return {"foto_url": "", "banner_url": "", "username": "",
+            "apelido": "", "status": "", "atualizado_em": ""}
+
+
+def save_perfil_atual(perfil):
+    with _lock:
+        tmp = PERFIL_ATUAL_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(perfil, f, ensure_ascii=False)
+        os.replace(tmp, PERFIL_ATUAL_PATH)
 
 
 # ---------- emojis públicos (emoji.gg) ----------
@@ -1878,8 +1930,13 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     )
 
     _v = esc(cfg.get("atualizado_em") or "0")
-    foto_src = f"/img/foto?v={_v}" if p.get("foto_base64") else ""
-    banner_src = f"/img/banner?v={_v}" if p.get("banner_base64") else ""
+    # Prévia = perfil real atual no Discord (publicado pela Clair a
+    # cada minuto), não o upload antigo salvo na config. Sem banner
+    # no Discord, prévia sem banner. Upload novo escolhido no editor
+    # troca a prévia na hora (JS), sem mexer nisto.
+    perfil_atual = load_perfil_atual()
+    foto_src = perfil_atual.get("foto_url") or ""
+    banner_src = perfil_atual.get("banner_url") or ""
     cartao_src = f"/img/cartao?v={_v}" if bv.get("cartao_fundo_base64") else ""
     bv_estilo = bv.get("estilo") if bv.get("estilo") in ("embed", "imagem", "ambos") else "embed"
     bv_cor_texto = bv.get("cartao_cor_texto") or "#ffffff"
@@ -2379,6 +2436,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     function setAvatar(el,src){{el.innerHTML = src ? '<img src="'+src+'" alt="">' : "🖤"}}
     {EDITOR_JS}
     var fotoSrc=FOTO_ATUAL, bannerSrc=BANNER_ATUAL, cartaoSrc=CARTAO_ATUAL;
+    var fotoEscolhida=false, bannerEscolhido=false;
     var CORES={{online:"#23a55a",idle:"#f0b232",dnd:"#f23f43",invisible:"#80848e",streaming:"#9146ff"}};
     function emojiStatusHtml(){{
       return emojiValorHtml(($("f-emoji-status").value||"").trim());
@@ -2518,6 +2576,27 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       comprimir(input,f,cb);
     }})}}
     lerArquivo($("f-bv-cartao-fundo"),function(v){{cartaoSrc=v}});
+    // Prévia sempre com o perfil real do Discord: busca o perfil
+    // publicado pela Clair ao abrir e a cada 30s. Se ele escolheu
+    // foto/banner novo no editor, a escolha dele manda na prévia.
+    function atualizarPerfilAtual(){{
+      if(!window.fetch) return;
+      fetch("/api/perfil-atual",{{credentials:"same-origin"}})
+        .then(function(r){{return r.ok?r.json():null}})
+        .then(function(d){{
+          if(!d) return;
+          var mudou=false;
+          if(!fotoEscolhida && (d.foto_url||"")!==fotoSrc){{
+            fotoSrc=d.foto_url||""; mudou=true;
+          }}
+          if(!bannerEscolhido && (d.banner_url||"")!==bannerSrc){{
+            bannerSrc=d.banner_url||""; mudou=true;
+          }}
+          if(mudou) atualizar();
+        }}).catch(function(){{}});
+    }}
+    atualizarPerfilAtual();
+    setInterval(atualizarPerfilAtual,30000);
     // ----- Editor de recorte (foto circular e banner largo) -----
     // Arrastar com o dedo/mouse, zoom no slider ou na pinça. O recorte
     // final é gerado no navegador e substitui o arquivo: só ele é
@@ -2636,10 +2715,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     }}
     editorRecorte({{input:"f-foto",editor:"editor-foto",palco:"palco-foto",
       img:"recorte-img-foto",zoom:"zoom-foto",outW:512,outH:512,
-      arquivo:"foto-clair.jpg",preview:function(v){{fotoSrc=v}}}});
+      arquivo:"foto-clair.jpg",preview:function(v){{fotoSrc=v;fotoEscolhida=true}}}});
     editorRecorte({{input:"f-banner",editor:"editor-banner",palco:"palco-banner",
       img:"recorte-img-banner",zoom:"zoom-banner",outW:960,outH:320,
-      arquivo:"banner-clair.jpg",preview:function(v){{bannerSrc=v}}}});
+      arquivo:"banner-clair.jpg",preview:function(v){{bannerSrc=v;bannerEscolhido=true}}}});
     document.querySelectorAll(".varchip").forEach(function(b){{
       b.addEventListener("click",function(){{
         var campo=$(b.dataset.target); if(!campo) return;
@@ -3312,6 +3391,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self.logged_in():
                 return self.send_json({"erro": "sessão vencida"}, 401)
             return self.send_json(load_emojis_state())
+        if path == "/api/perfil-atual":
+            if not self.logged_in():
+                return self.send_json({"erro": "sessão vencida"}, 401)
+            return self.send_json(load_perfil_atual())
         if path == "/api/emojis/publicos":
             if not self.logged_in():
                 return self.send_json(
@@ -3409,6 +3492,29 @@ class Handler(BaseHTTPRequestHandler):
                     cfg[section] = values
             save_config(cfg, preservar_data=True)
             return self.send_json({"ok": True, "restaurado": True})
+        if path == "/api/perfil-atual":
+            # A Clair publica o perfil real dela no Discord (só
+            # leitura) pra prévia do site ficar sempre igual ao que
+            # está lá. Guardado separado da config editável.
+            token = self.headers.get("X-Clair-Token", "")
+            if not CLAIR_TOKEN or not hmac.compare_digest(token, CLAIR_TOKEN):
+                self.drain_body()
+                return self.send_json({"erro": "token inválido"}, 401)
+            body = self.read_body()
+            if body is None:
+                return self.send_json({"erro": "grande demais"}, 413)
+            try:
+                dados = json.loads(body.decode("utf-8"))
+            except Exception:
+                return self.send_json({"erro": "json inválido"}, 400)
+            limpo = _limpar_perfil_atual(dados)
+            if limpo is None:
+                return self.send_json({"erro": "json inválido"}, 400)
+            import datetime as _dt
+            limpo["atualizado_em"] = _dt.datetime.now(
+                _dt.timezone.utc).isoformat()
+            save_perfil_atual(limpo)
+            return self.send_json({"ok": True})
         if path in ("/api/emojis/catalogo", "/api/emojis/confirmacao"):
             # A Clair publica o que pode mandar e confirma cada envio.
             token = self.headers.get("X-Clair-Token", "")
