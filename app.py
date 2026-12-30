@@ -32,7 +32,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-29-repaginada-v23"
+VERSAO_SITE = "2026-12-30-idiomas-v24"
 # Gabriel não gostou da aba Emojis nem dos controles de emoji do
 # status na aba Perfil e pediu tirar por enquanto ("depois bota
 # depois"). False esconde só a interface: backend, catálogo e o
@@ -54,6 +54,10 @@ def hash_palavra_dono(texto):
     return hashlib.sha256((PALAVRA_DONO_SALT + t).encode()).hexdigest()
 
 DEFAULT_CONFIG = {
+    # Língua que a Clair fala (português é a materna/padrão dela) e
+    # língua da interface deste site. Só "pt" ou "en".
+    "idioma": "pt",
+    "idioma_site": "pt",
     "perfil": {
         "nome": "Clair by sxsmi",
         "nome_exibicao": "",
@@ -120,6 +124,269 @@ DEFAULT_CONFIG = {
     "atualizado_em": "",
 }
 
+
+IDIOMAS_SITE = ("pt", "en")
+
+
+def normalizar_idioma(valor):
+    """Só português (padrão/materno) ou inglês; qualquer outra coisa
+    (config antiga sem o campo, valor inválido) cai em português."""
+    v = str(valor or "").strip().lower()
+    return "en" if v in ("en", "english", "ingles", "inglês") else "pt"
+
+
+# Tradução da interface do site (aba, título, rótulo, botão, dica).
+# A chave é o texto em português como aparece na tela; o JS troca os
+# textos exatos quando o idioma do site é inglês, sem mexer no que
+# Gabriel digitou (bio, mensagens de boas-vindas etc.).
+TRADUCOES_SITE = {
+    "painel da filha de sxsmi": "sxsmi's daughter panel",
+    "configuração dela, do seu jeito": "her settings, your way",
+    "Senha": "Password",
+    "Entrar": "Log in",
+    "📝 Rascunho restaurado — continua de onde você parou. Aperta Salvar pra valer.":
+        "📝 Draft restored — pick up where you left off. Tap Save to apply.",
+    "👤 Perfil": "👤 Profile",
+    "⚙️ Funções": "⚙️ Features",
+    "👋 Bem-vindos": "👋 Welcome",
+    "💬 Quem pode falar": "💬 Who can talk",
+    "🛡️ Moderação": "🛡️ Moderation",
+    "Perfil": "Profile",
+    "Como ela aparece no Discord: nome, foto, banner, bio e status.":
+        "How she appears on Discord: name, photo, banner, bio and status.",
+    "Prévia — como fica no Discord": "Preview — how it looks on Discord",
+    "Nome": "Name",
+    "O nome que aparece pra todo mundo.": "The name everyone sees.",
+    "Nome no servidor (display name)": "Server name (display name)",
+    "É o apelido dela dentro do servidor My World Maiden — o nome grande que aparece lá. Bot não tem display name global no Discord, então esse nome vale só dentro do servidor. Deixa vazio pra tirar o apelido e mostrar só o nome de usuário abaixo.":
+        "Her nickname inside the My World Maiden server — the big name shown there. Bots don't have a global display name on Discord, so this name only applies inside the server. Leave it empty to remove the nickname and show only the username below.",
+    "Nome de usuário (name tag)": "Username (name tag)",
+    "O nome único dela no Discord. O Discord limita trocas seguidas: se travar, ela espera 1 hora e tenta de novo sozinha. O número antigo no final (tipo #1525) é do Discord e não dá pra tirar — bot mantém esse número.":
+        "Her unique Discord name. Discord limits frequent changes: if it locks, she waits 1 hour and tries again on her own. The old number at the end (like #1525) comes from Discord and can't be removed — bots keep that number.",
+    "Foto e banner": "Photo and banner",
+    "Escolhe a imagem, arrasta e dá zoom pra encaixar.":
+        "Pick the image, drag and zoom to fit it.",
+    "Foto de perfil": "Profile photo",
+    "Escolhe a imagem e arrasta pra posicionar no círculo, com zoom no slider ou na pinça. Só o recorte final é enviado, bem leve. Deixe vazio para manter a foto atual.":
+        "Pick the image and drag to position it in the circle, zooming with the slider or pinch. Only the final crop is sent, nice and light. Leave empty to keep the current photo.",
+    "Zoom da foto": "Photo zoom",
+    "Arrasta a imagem com o dedo pra encaixar no círculo.":
+        "Drag the image with your finger to fit it in the circle.",
+    "Banner": "Banner",
+    "Mesma coisa: arrasta e dá zoom pra encaixar no retângulo largo. Deixe vazio para manter o banner atual.":
+        "Same thing: drag and zoom to fit the wide rectangle. Leave empty to keep the current banner.",
+    "Zoom do banner": "Banner zoom",
+    "Arrasta a imagem com o dedo pra encaixar no retângulo.":
+        "Drag the image with your finger to fit it in the rectangle.",
+    "O textinho do perfil dela. Digita :nome: que o emoji aparece inteiro.":
+        "Her little profile text. Type :name: and the emoji shows up whole.",
+    "Aplicar fonte": "Apply font",
+    "Fonte estilizada": "Stylized font",
+    "Negrito": "Bold",
+    "Itálico": "Italic",
+    "Sublinhado": "Underline",
+    "Riscado": "Strikethrough",
+    "Código": "Code",
+    "Spoiler (só bio)": "Spoiler (bio only)",
+    "Citação (só bio)": "Quote (bio only)",
+    "Título": "Heading",
+    "Título (só bio)": "Heading (bio only)",
+    "pequeno": "small",
+    "Texto pequeno (só bio)": "Small text (bio only)",
+    "𝒞𝓁𝒶𝒾𝓇 cursivo": "𝒞𝓁𝒶𝒾𝓇 cursive",
+    "𝔈𝔩𝔞𝔦𝔯 gótico": "𝔈𝔩𝔞𝔦𝔯 gothic",
+    "𝐂𝐥𝐚𝐢𝐫 negrito": "𝐂𝐥𝐚𝐢𝐫 bold",
+    "𝐶𝑙𝑎𝑖𝑟 itálico": "𝐶𝑙𝑎𝑖𝑟 italic",
+    "𝙲𝚕𝚊𝚒𝚛 mono": "𝙲𝚕𝚊𝚒𝚛 mono",
+    "ᴄʟᴀɪʀ pequeno": "ᴄʟᴀɪʀ small",
+    "Escreve aqui… digita :pepe: que o emoji aparece inteiro aqui dentro":
+        "Write here… type :pepe: and the emoji shows up whole in here",
+    "Seleciona um pedaço do texto e toca num botão pra formatar, ou escolhe uma fonte estilizada e toca em Aplicar fonte. Digita":
+        "Select part of the text and tap a button to format it, or pick a stylized font and tap Apply font. Type",
+    "(ex.: :pepe:) que o emoji aparece inteiro aqui dentro da caixa, em tempo real — dos servidores dela ou público, ela importa ao salvar. Na bio do Discord pegam negrito, itálico, sublinhado, riscado, código, spoiler, citação e texto pequeno; título pode aparecer como texto comum em alguns lugares.":
+        "(e.g. :pepe:) and the emoji shows up whole inside the box, in real time — from her servers or public, she imports it when you save. In the Discord bio, bold, italic, underline, strikethrough, code, spoiler, quote and small text work; headings may show as plain text in some places.",
+    "Status e atividade": "Status and activity",
+    "A bolinha colorida e a frasezinha embaixo do nome.":
+        "The colored dot and the little phrase under her name.",
+    "Status": "Status",
+    "🟢 Online": "🟢 Online",
+    "🟡 Ausente": "🟡 Idle",
+    "🔴 Não perturbe": "🔴 Do not disturb",
+    "⚫ Invisível": "⚫ Invisible",
+    "🟣 Transmitindo (Twitch)": "🟣 Streaming (Twitch)",
+    "A bolinha colorida do lado da foto. Transmitindo deixa a bolinha roxa, igual live na Twitch.":
+        "The colored dot next to her photo. Streaming turns the dot purple, like a Twitch live.",
+    "Link da Twitch": "Twitch link",
+    "Precisa ser link da Twitch de verdade, senão o Discord recusa a bolinha roxa.":
+        "It has to be a real Twitch link, otherwise Discord refuses the purple dot.",
+    "Texto da transmissão": "Stream text",
+    "ex.: ao vivo com a Clair 🖤": "e.g. live with Clair 🖤",
+    "Aparece como o título da live embaixo do nome dela.":
+        "Shows as the live title under her name.",
+    "Texto de atividade / status": "Activity / status text",
+    "Texto de atividade": "Activity text",
+    "Frasezinha embaixo do nome dela, até 128 caracteres. Digita":
+        "Little phrase under her name, up to 128 characters. Type",
+    "aqui que o emoji aparece inteiro dentro da caixa e vira o emoji do status. Atenção: no status o Discord":
+        "here and the emoji shows up whole inside the box and becomes the status emoji. Careful: in the status, Discord does",
+    "não": "not",
+    "formata markdown (nada de **negrito** de verdade) — por isso B, I e código aqui viram fonte Unicode, e as fontes estilizadas funcionam. Spoiler, citação e título só na bio.":
+        "format markdown (no real **bold**) — that's why B, I and code here become Unicode fonts, and stylized fonts work. Spoiler, quote and heading are bio only.",
+    "Funções": "Features",
+    "Liga e desliga o que ela faz. Chavinha acesa em vermelho = ligado.":
+        "Turn what she does on and off. Switch lit in red = on.",
+    "Idiomas": "Languages",
+    "Língua da Clair": "Clair's language",
+    "Português (língua materna)": "Português (native language)",
+    "A língua que ela usa pra conversar com você no Discord. Português é a língua materna dela.":
+        "The language she uses to talk with you on Discord. Portuguese is her native language.",
+    "Língua do site": "Site language",
+    "Muda os textos deste site. Português é o padrão. Aperta Salvar pra guardar a escolha.":
+        "Changes the texts on this site. Portuguese is the default. Tap Save to keep your choice.",
+    "Inteligência artificial": "Artificial intelligence",
+    "Ela conversa e responde como gente": "She chats and replies like a person",
+    "Moderação": "Moderation",
+    "Apaga xingamento e castiga quem passar do limite":
+        "Deletes swearing and punishes whoever crosses the line",
+    "Voz na call": "Voice in call",
+    "Ela fala por voz dentro da call": "She speaks by voice inside the call",
+    "Responder só ao Gabriel": "Reply only to Gabriel",
+    "Ignora todo mundo, menos você e os autorizados":
+        "Ignores everyone except you and the authorized people",
+    "Avisos de terceiros": "Third-party alerts",
+    "Te avisa no privado quando alguém tenta falar com ela":
+        "Alerts you privately when someone tries to talk to her",
+    "Aviso de servidor novo": "New server alert",
+    "Te avisa quando colocarem ela em um servidor":
+        "Alerts you when someone adds her to a server",
+    "Quem pode falar com ela": "Who can talk to her",
+    "Além de você, quem ela escuta — e a palavra secreta pra ela te reconhecer.":
+        "Besides you, who she listens to — and the secret word for her to recognize you.",
+    "Pessoas autorizadas": "Authorized people",
+    "Uma pessoa por linha: ID do Discord e, se quiser, o nome":
+        "One person per line: Discord ID and, if you want, the name",
+    "Você, Gabriel, sempre pode. Aqui vão só as outras pessoas. O ID você pega tocando no perfil da pessoa com o Modo Desenvolvedor ligado.":
+        "You, Gabriel, always can. Only other people go here. You get the ID by tapping the person's profile with Developer Mode on.",
+    "Palavra secreta do dono": "Owner's secret word",
+    "Só funciona no privado dela.": "Only works in her DMs.",
+    "Palavra secreta do dono (só no privado dela)":
+        "Owner's secret word (only in her DMs)",
+    "Já tem palavra definida — digita só pra trocar":
+        "A word is already set — type only to change it",
+    "Nenhuma palavra definida": "No word set",
+    "✅ Já existe uma palavra definida. Deixa vazio pra manter a mesma. Quem mandar essa palavra no privado dela é reconhecido como você por 1 hora, e ela te avisa na conta principal. A palavra não fica guardada aqui, só uma impressão dela.":
+        "✅ A word is already set. Leave empty to keep the same one. Whoever sends that word in her DMs is recognized as you for 1 hour, and she alerts your main account. The word itself isn't stored here, only a fingerprint of it.",
+    "Nenhuma palavra definida ainda. Quem mandar essa palavra no privado dela é reconhecido como você por 1 hora, e ela te avisa na conta principal. A palavra não fica guardada aqui, só uma impressão dela.":
+        "No word set yet. Whoever sends that word in her DMs is recognized as you for 1 hour, and she alerts your main account. The word itself isn't stored here, only a fingerprint of it.",
+    "Apagar a palavra secreta": "Delete the secret word",
+    "Desliga esse reconhecimento": "Turns off this recognition",
+    "O que ela faz quando alguém escreve palavra proibida no servidor.":
+        "What she does when someone writes a forbidden word in the server.",
+    "Palavras proibidas": "Forbidden words",
+    "Palavras bloqueadas (uma por linha)": "Blocked words (one per line)",
+    "Se alguém escrever uma dessas, ela age na hora. Você nunca é castigado.":
+        "If someone writes one of these, she acts right away. You are never punished.",
+    "Apagar a mensagem": "Delete the message",
+    "Some na hora do canal": "Disappears from the channel right away",
+    "Te avisar no privado": "Alert you privately",
+    "Quem foi, onde e quantas vezes": "Who it was, where and how many times",
+    "Castigos": "Punishments",
+    "Silêncio que aumenta a cada vez, até o banimento.":
+        "A timeout that grows each time, up to the ban.",
+    "Castigo de silêncio, em minutos (1ª, 2ª, 3ª, 4ª vez)":
+        "Timeout punishment, in minutes (1st, 2nd, 3rd, 4th time)",
+    "Exemplo: 2, 3, 4, 5 — cada vez que a pessoa repete, o silêncio aumenta.":
+        "Example: 2, 3, 4, 5 — each time the person repeats it, the timeout grows.",
+    "Banir na vez número": "Ban on time number",
+    "Na vez que você escolher, ela bane a pessoa de vez.":
+        "On the time you choose, she bans the person for good.",
+    "Bem-vindos": "Welcome",
+    "A mensagem que ela manda quando alguém novo entra no servidor.":
+        "The message she sends when someone new joins the server.",
+    "Ligar e onde mandar": "Turn on and where to send",
+    "Boas-vindas ligadas": "Welcome messages on",
+    "Quando alguém novo entrar no servidor": "When someone new joins the server",
+    "⚠️ Está desligado — liga a chave acima pra valer.":
+        "⚠️ It's off — turn on the switch above for it to work.",
+    "Canal de boas-vindas (ID ou nome do canal)":
+        "Welcome channel (ID or channel name)",
+    "ex.: bem-vindos": "e.g. welcome",
+    "Estilo das boas-vindas": "Welcome style",
+    "Só o cartão (imagem), sem embed": "Card only (image), no embed",
+    "Só o embed (caixinha colorida)": "Embed only (colored box)",
+    "Cartão + embed (os dois)": "Card + embed (both)",
+    "Escolhe o que ela manda. A prévia mostra só o que vai ser enviado.":
+        "Choose what she sends. The preview shows only what will be sent.",
+    "👀 Prévia do embed": "👀 Embed preview",
+    "👀 Prévia do cartão": "👀 Card preview",
+    "exemplo": "example",
+    "✉️ Embed (caixinha colorida)": "✉️ Embed (colored box)",
+    "Título do embed": "Embed title",
+    "Mensagem do embed": "Embed message",
+    "Cor do embed": "Embed color",
+    "Texto do rodapé": "Footer text",
+    "Mostrar foto do membro": "Show member's photo",
+    "Foto de perfil dele dentro do embed": "Their profile photo inside the embed",
+    "🖼️ Cartão de imagem": "🖼️ Image card",
+    "Mensagem de texto que vai junto da imagem":
+        "Text message that goes with the image",
+    "Deixa vazio se quiser só o cartãozinho, sem texto nenhum junto.":
+        "Leave empty if you want just the little card, with no text at all.",
+    "Imagem de fundo do cartão": "Card background image",
+    "Até 2 MB. Vazio mantém o atual.": "Up to 2 MB. Empty keeps the current one.",
+    "Texto de cima do cartão": "Card top text",
+    "Texto de baixo do cartão": "Card bottom text",
+    "Cor do texto do cartão": "Card text color",
+    "Tamanho do cartão": "Card size",
+    "Largo — 1000×500 (o de sempre)": "Wide — 1000×500 (the usual one)",
+    "Grande — 1200×600": "Large — 1200×600",
+    "Quadrado — 900×900": "Square — 900×900",
+    "Alto — 800×1000": "Tall — 800×1000",
+    "Posição da foto de quem entra": "New member photo position",
+    "⬅️ Esquerda": "⬅️ Left",
+    "⏺️ Centro (foto em cima, textos embaixo)":
+        "⏺️ Center (photo on top, texts below)",
+    "➡️ Direita": "➡️ Right",
+    "Formato da foto": "Photo shape",
+    "⭕ Círculo (redonda)": "⭕ Circle (round)",
+    "🔲 Quadrado arredondado": "🔲 Rounded square",
+    "⬛ Quadrado": "⬛ Square",
+    "Tamanho da foto": "Photo size",
+    "Borda na foto": "Photo border",
+    "Contorno colorido em volta da foto de quem entra":
+        "Colored outline around the new member's photo",
+    "Cor da borda": "Border color",
+    "Grossura da borda": "Border thickness",
+    "💌 Privado": "💌 DM",
+    "Mensagem no privado": "DM message",
+    "Ela manda boas-vindas no privado do membro novo":
+        "She sends a welcome DM to the new member",
+    "Texto da mensagem no privado": "DM message text",
+    "Prévia do privado": "DM preview",
+    "🧪 Teste": "🧪 Test",
+    "Canal do teste (ID ou nome do canal)": "Test channel (ID or channel name)",
+    "Ela manda de verdade nesse canal, com você de exemplo.":
+        "She really sends it in that channel, with you as the example.",
+    "🧪 Enviar teste no servidor": "🧪 Send test to the server",
+    "Salva como está na tela e manda em poucos segundos.":
+        "Saves as it is on screen and sends in a few seconds.",
+    "Depois de salvar, ela pega as mudanças sozinha em poucos segundos.":
+        "After saving, she picks up the changes on her own in a few seconds.",
+    "Sair": "Log out",
+    "💾 Salvar": "💾 Save",
+    "＋ Quem entrou": "＋ Who joined",
+    "＋ Quem convidou": "＋ Who invited",
+    "＋ Convites": "＋ Invites",
+    "＋ Hora": "＋ Time",
+    "＋ Servidor": "＋ Server",
+    "＋ Membros": "＋ Members",
+    "Toque para colocar na mensagem": "Tap to put it in the message",
+    "Salvo! Ela pega em poucos segundos 🖤":
+        "Saved! She'll pick it up in a few seconds 🖤",
+    "Teste pedido! Ela manda em poucos segundos 🖤":
+        "Test requested! She'll send it in a few seconds 🖤",
+}
+
 _lock = threading.Lock()
 
 
@@ -136,6 +403,8 @@ def load_config():
             cfg[section].update(values)
         else:
             cfg[section] = values
+    cfg["idioma"] = normalizar_idioma(cfg.get("idioma"))
+    cfg["idioma_site"] = normalizar_idioma(cfg.get("idioma_site"))
     return cfg
 
 
@@ -578,32 +847,34 @@ FUNCOES = [
 ]
 
 
-def page(title, body):
+def page(title, body, idioma="pt"):
+    lang = "en" if normalizar_idioma(idioma) == "en" else "pt-BR"
     return f"""<!DOCTYPE html>
-<html lang="pt-BR"><head><meta charset="utf-8">
+<html lang="{lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="clair-site-version" content="{VERSAO_SITE}"><!-- clair-site {VERSAO_SITE} -->
 <title>{html.escape(title)}</title><style>{CSS}</style></head>
 <body><div class="wrap">{body}</div></body></html>"""
 
 
-def login_page(erro=""):
+def login_page(erro="", idioma="pt"):
+    en = normalizar_idioma(idioma) == "en"
     msg = f'<div class="msg err">{html.escape(erro)}</div>' if erro else ""
     body = f"""
     <div class="login">
       <div class="eyes">● ●</div>
       <h1>CLAIR</h1>
-      <div class="sub">painel da filha de sxsmi</div>
+      <div class="sub">{TRADUCOES_SITE["painel da filha de sxsmi"] if en else "painel da filha de sxsmi"}</div>
       {msg}
       <form method="post" action="/login" class="card">
-        <label for="senha">Senha</label>
+        <label for="senha">{"Password" if en else "Senha"}</label>
         <input type="text" id="senha" name="senha" autocomplete="current-password"
                style="-webkit-text-security:disc" required autofocus>
         <div style="height:16px"></div>
-        <button class="btn" type="submit">Entrar</button>
+        <button class="btn" type="submit">{"Log in" if en else "Entrar"}</button>
       </form>
     </div>"""
-    return page("Clair — entrar", body)
+    return page("Clair — log in" if en else "Clair — entrar", body, idioma)
 
 
 def esc(v):
@@ -771,14 +1042,14 @@ EDITOR_JS = r"""
       var bio = $("f-bio"), cb = $("contador-bio");
       if(bio && cb){
         var n = tamanhoBioEstimado(bio.value.trim());
-        cb.textContent = n+" / 190 caracteres"+
+        cb.textContent = n+((typeof idiomaSiteAtual==="function"&&idiomaSiteAtual()==="en")?" / 190 characters":" / 190 caracteres")+
           (n>190 ? " — passou do limite da bio!" : "");
         cb.className = "contador"+(n>190 ? " estourou" : "");
       }
       var at = $("f-atividade"), ca = $("contador-atividade");
       if(at && ca){
         var limpo = primeiroEmojiAtividade(at.value).texto;
-        ca.textContent = limpo.length+" / 128 caracteres"+
+        ca.textContent = limpo.length+((typeof idiomaSiteAtual==="function"&&idiomaSiteAtual()==="en")?" / 128 characters":" / 128 caracteres")+
           (limpo.length>128 ? " — passou do limite do status!" : "");
         ca.className = "contador"+(limpo.length>128 ? " estourou" : "");
       }
@@ -1248,6 +1519,20 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         for v, label in STATUS_OPTIONS
     )
 
+    idioma_clair = normalizar_idioma(cfg.get("idioma"))
+    idioma_site = normalizar_idioma(cfg.get("idioma_site"))
+    def _idioma_opts(atual, rotulo_pt):
+        return (
+            f'<option value="pt"{" selected" if atual == "pt" else ""}>{rotulo_pt}</option>'
+            f'<option value="en"{" selected" if atual == "en" else ""}>English</option>')
+    idiomas_html = f"""
+        <div class="grupo"><h3 class="grupo-titulo"><span class="g-ico">🌐</span>Idiomas</h3></div>
+        <label>Língua da Clair</label>
+        <select name="idioma" id="f-idioma">{_idioma_opts(idioma_clair, "Português (língua materna)")}</select>
+        <div class="hint">A língua que ela usa pra conversar com você no Discord. Português é a língua materna dela.</div>
+        <label>Língua do site</label>
+        <select name="idioma_site" id="f-idioma-site">{_idioma_opts(idioma_site, "Português")}</select>
+        <div class="hint">Muda os textos deste site. Português é o padrão. Aperta Salvar pra guardar a escolha.</div>"""
     funcoes_html = "".join(
         f"""<div class="row"><span>{label}<small>{desc}</small></span>
         <label class="switch"><input type="checkbox" name="funcao_{key}"{" checked" if f.get(key) else ""}>
@@ -1523,6 +1808,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
 
       <section class="{cls_sec('funcoes')}" id="aba-funcoes"><h2><span class="h2-ico">⚙️</span>Funções</h2>
         <p class="aba-desc">Liga e desliga o que ela faz. Chavinha acesa em vermelho = ligado.</p>
+        {idiomas_html}
         {funcoes_html}</section>
 
       <section class="{cls_sec('autorizados')}" id="aba-autorizados"><h2><span class="h2-ico">💬</span>Quem pode falar com ela</h2>
@@ -1710,6 +1996,39 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       <div class="savebar"><button class="btn" type="submit" id="btn-salvar">💾 Salvar</button></div>
     </form>
     <script>
+    var IDIOMA_SITE = "{idioma_site}";
+    var TRADUCOES_SITE = {json.dumps(TRADUCOES_SITE, ensure_ascii=False)};
+    function idiomaSiteAtual(){{var s=document.getElementById("f-idioma-site");return (s?s.value:IDIOMA_SITE)==="en"?"en":"pt"}}
+    function aplicarIdiomaSite(){{
+      var en = idiomaSiteAtual()==="en";
+      document.documentElement.lang = en ? "en" : "pt-BR";
+      var ignorar = "script,style,textarea,.editor-visual,.pcard,.discord,.dmp";
+      var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      var nos = [];
+      while(walker.nextNode()) nos.push(walker.currentNode);
+      nos.forEach(function(no){{
+        var pai = no.parentElement;
+        if(!pai || pai.closest(ignorar)) return;
+        if(no._ptOriginal===undefined) no._ptOriginal = no.nodeValue;
+        var original = no._ptOriginal;
+        var limpo = original.trim();
+        if(en && TRADUCOES_SITE[limpo]){{
+          no.nodeValue = original.replace(limpo, TRADUCOES_SITE[limpo]);
+        }}else{{
+          no.nodeValue = original;
+        }}
+      }});
+      document.querySelectorAll("[placeholder],[title],[aria-label],[data-placeholder]").forEach(function(el){{
+        if(el.closest("textarea")) return;
+        ["placeholder","title","aria-label","data-placeholder"].forEach(function(attr){{
+          if(!el.hasAttribute(attr)) return;
+          var chave = "_pt_"+attr.replace(/-/g,"_");
+          if(el[chave]===undefined) el[chave] = el.getAttribute(attr);
+          var original = el[chave];
+          el.setAttribute(attr, (en && TRADUCOES_SITE[original]) ? TRADUCOES_SITE[original] : original);
+        }});
+      }});
+    }}
     var FOTO_ATUAL = "{foto_src}", BANNER_ATUAL = "{banner_src}", CARTAO_ATUAL = "{cartao_src}";
     var EMOJIS_ESTADO = {emojis_json};
     function $(id){{return document.getElementById(id)}}
@@ -1738,8 +2057,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       var transmitindo=$("f-status").value==="streaming";
       $("stream-campos").style.display=transmitindo?"block":"none";
       if(transmitindo){{
-        $("pv-atividade").innerHTML="🟣 Transmitindo: "+
-          escHtml(($("f-stream-texto").value||"").trim()||$("f-atividade").value||"ao vivo");
+        $("pv-atividade").innerHTML=(idiomaSiteAtual()==="en"?"🟣 Streaming: ":"🟣 Transmitindo: ")+
+          escHtml(($("f-stream-texto").value||"").trim()||$("f-atividade").value||(idiomaSiteAtual()==="en"?"live":"ao vivo"));
       }}else{{
         var atPv=primeiroEmojiAtividade($("f-atividade").value);
         var emojiPv=($("f-emoji-status").value||"").trim()||atPv.emoji;
@@ -1755,7 +2074,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       $("pv-embed").style.borderLeftColor=$("f-bv-cor").value;
       $("pv-etitulo").innerHTML=vars(escHtml($("f-bv-titulo").value));
       $("pv-emensagem").innerHTML=vars(escHtml($("f-bv-mensagem").value));
-      $("pv-erodape").innerHTML=vars(escHtml($("f-bv-rodape").value))+" • hoje às 12:00";
+      $("pv-erodape").innerHTML=vars(escHtml($("f-bv-rodape").value))+(idiomaSiteAtual()==="en"?" • today at 12:00":" • hoje às 12:00");
       $("pv-ethumb").style.display=$("f-bv-foto").checked?"flex":"none";
       var estilo=$("f-bv-estilo").value;
       $("pv-embed-wrap").style.display=(estilo==="embed"||estilo==="ambos")?"block":"none";
@@ -1797,7 +2116,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         $("pv-cartao-textos").style.alignItems="flex-start";
       }}
       var fotoPct=parseInt($("f-bv-foto-tamanho").value,10)||60;
-      $("val-foto-tamanho").textContent="— "+fotoPct+"% da altura do cartão";
+      $("val-foto-tamanho").textContent="— "+fotoPct+(idiomaSiteAtual()==="en"?"% of the card height":"% da altura do cartão");
       var altCartao=largCartao/proporcao;
       var fotoPx=Math.max(24,Math.round(altCartao*fotoPct/100));
       var fotoEl=$("pv-cartao-foto");
@@ -2048,7 +2367,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       // perdeu, a 2ª não pede o teste de novo (o servidor reconhece o id).
       var pedidoId = Date.now().toString(36) + Math.random().toString(36).slice(2,10);
       btn.disabled=true; outro.disabled=true;
-      btn.textContent = teste ? "Pedindo teste…" : "Salvando…";
+      btn.textContent = teste ? (idiomaSiteAtual()==="en"?"Requesting test…":"Pedindo teste…") : (idiomaSiteAtual()==="en"?"Saving…":"Salvando…");
       function tentar(vez){{
         var fd = new FormData($("form"));
         ["foto","banner","bv_cartao_fundo"].forEach(function(nome){{
@@ -2081,7 +2400,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             if(erro && erro.respostaInvalida) throw erro;
             // Falha de rede/timeout: tenta mais 1 vez sozinho.
             if(vez < 2){{
-              btn.textContent = "Tentando de novo…";
+              btn.textContent = idiomaSiteAtual()==="en"?"Trying again…":"Tentando de novo…";
               return new Promise(function(resolve){{setTimeout(resolve, 2000)}})
                 .then(function(){{return tentar(vez + 1)}});
             }}
@@ -2112,10 +2431,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
             limparRascunho();
             $("rascunho-aviso").style.display="none";
             mostrarToast(res.d.mensagem || (teste ?
-              "Teste pedido! Ela manda em poucos segundos 🖤" :
-              "Salvo! Ela pega em poucos segundos 🖤"));
+              (idiomaSiteAtual()==="en"?"Test requested! She'll send it in a few seconds 🖤":"Teste pedido! Ela manda em poucos segundos 🖤") :
+              (idiomaSiteAtual()==="en"?"Saved! She'll pick it up in a few seconds 🖤":"Salvo! Ela pega em poucos segundos 🖤")));
           }}else{{
-            mostrarToast((res.d && res.d.erro) || "Não consegui salvar. Tenta de novo.", true);
+            mostrarToast((res.d && res.d.erro) || (idiomaSiteAtual()==="en"?"Couldn't save. Try again.":"Não consegui salvar. Tenta de novo."), true);
           }}
         }})
         .catch(function(erro){{
@@ -2444,6 +2763,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         codigo:b.dataset.codigo||""}});
     }});
     renderEmojis();
+    aplicarIdiomaSite();
+    if($("f-idioma-site")) $("f-idioma-site").addEventListener("change",function(){{aplicarIdiomaSite();atualizar();}});
     // Rascunho local: o celular pode matar a aba em segundo plano e
     // recarregar a pagina. Guarda o que ele digitou e restaura ao voltar.
     var RASCUNHO_KEY="clair-rascunho-v1", rascunhoTimer=null;
@@ -2488,6 +2809,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         $("f-aba").value=dados.aba;
       }}
       if(mudou) $("rascunho-aviso").style.display="block";
+      aplicarIdiomaSite();
     }})();
     document.querySelectorAll("#form input, #form textarea, #form select").forEach(function(el){{
       el.addEventListener("input",agendarRascunho);
@@ -2523,7 +2845,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     var posSalva=parseInt($("f-pos").value||"0",10);
     if(posSalva>0) setTimeout(function(){{window.scrollTo(0,posSalva)}},30);
     </script>"""
-    return page("Clair — configuração", body)
+    return page("Clair — settings" if idioma_site == "en" else "Clair — configuração", body, idioma_site)
 
 
 # ---------- parsing de formulário ----------
@@ -2707,16 +3029,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/":
             if not SITE_PASSWORD:
                 return self.send_html(page("Clair", '<div class="msg err">O site ainda não tem senha configurada (variável SITE_PASSWORD).</div>'), 503)
+            cfg_atual = load_config()
             if not self.logged_in():
-                return self.send_html(login_page())
+                return self.send_html(login_page(idioma=cfg_atual.get("idioma_site")))
             query = parse_qs(urlparse(self.path).query)
+            en_site = normalizar_idioma(cfg_atual.get("idioma_site")) == "en"
             if "teste" in query:
-                msg = "Teste pedido! Ela manda em poucos segundos 🖤"
+                msg = ("Test requested! She'll send it in a few seconds 🖤" if en_site
+                       else "Teste pedido! Ela manda em poucos segundos 🖤")
             elif "salvo" in query:
-                msg = "Salvo! Ela pega em poucos segundos 🖤"
+                msg = ("Saved! She'll pick it up in a few seconds 🖤" if en_site
+                       else "Salvo! Ela pega em poucos segundos 🖤")
             else:
                 msg = ""
-            return self.send_html(dashboard_page(load_config(), msg=msg, aba=(query.get("aba") or ["perfil"])[0], pos=(query.get("pos") or ["0"])[0]))
+            return self.send_html(dashboard_page(cfg_atual, msg=msg, aba=(query.get("aba") or ["perfil"])[0], pos=(query.get("pos") or ["0"])[0]))
         return self.send_html(page("404", '<div class="msg err">Página não encontrada.</div>'), 404)
 
     def do_POST(self):
@@ -2892,7 +3218,11 @@ class Handler(BaseHTTPRequestHandler):
             if SITE_PASSWORD and hmac.compare_digest(senha, SITE_PASSWORD):
                 cookie = f"clair_session={make_session_cookie()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"
                 return self.redirect("/", {"Set-Cookie": cookie})
-            return self.send_html(login_page("Senha errada. Tenta de novo."), 401)
+            idioma_login = load_config().get("idioma_site")
+            erro_login = ("Wrong password. Try again."
+                          if normalizar_idioma(idioma_login) == "en"
+                          else "Senha errada. Tenta de novo.")
+            return self.send_html(login_page(erro_login, idioma_login), 401)
         if path == "/salvar":
             via_fetch = self.headers.get("X-Clair-Fetch") == "1"
             if not self.logged_in():
@@ -3022,6 +3352,11 @@ class Handler(BaseHTTPRequestHandler):
 
             for key, _label, _desc in FUNCOES:
                 cfg["funcoes"][key] = ("funcao_" + key) in fields
+
+            if "idioma" in fields:
+                cfg["idioma"] = normalizar_idioma(fields.get("idioma"))
+            if "idioma_site" in fields:
+                cfg["idioma_site"] = normalizar_idioma(fields.get("idioma_site"))
 
             autorizados = []
             for linha in fields.get("autorizados", "").splitlines():
@@ -3195,9 +3530,14 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": True,
                     "acao": "teste" if pedir_teste else "salvar",
                     "teste_id": teste.get("id") if pedir_teste else None,
-                    "mensagem": ("Teste pedido! Ela manda em poucos segundos 🖤"
-                                 if pedir_teste else
-                                 "Salvo! Ela pega em poucos segundos 🖤"),
+                    "mensagem": (
+                        ("Test requested! She'll send it in a few seconds 🖤"
+                         if pedir_teste else
+                         "Saved! She'll pick it up in a few seconds 🖤")
+                        if normalizar_idioma(cfg.get("idioma_site")) == "en" else
+                        ("Teste pedido! Ela manda em poucos segundos 🖤"
+                         if pedir_teste else
+                         "Salvo! Ela pega em poucos segundos 🖤")),
                     "versao": VERSAO_SITE,
                     "perfil": {
                         "bio": cfg["perfil"]["bio"],
