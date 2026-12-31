@@ -2283,8 +2283,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     ]
     _cmd_administrativos = [
         (("/autopurge", "!autopurge"),
-         "Apaga as mensagens do canal das últimas X tempo que você botar: 30s, 5m minutos, 1h, 2d dias, 5mo meses, 1y ano; pode somar, tipo 1d2h ou 1m5s. As fixadas são sempre ignoradas.",
-         "Deletes the channel messages from the last X time you set: 30s, 5m minutes, 1h, 2d days, 5mo months, 1y year; parts add up, like 1d2h or 1m5s. Pinned messages are always ignored.",
+         "Apaga as mensagens do canal das últimas X tempo que você botar: 30s, 5m minutos, 1h, 2d dias, 1w semana; pode somar, tipo 1d2h ou 1m5s. As fixadas são sempre ignoradas.",
+         "Deletes the channel messages from the last X time you set: 30s, 5m minutes, 1h, 2d days, 1w week; parts add up, like 1d2h or 1m5s. Pinned messages are always ignored.",
          "!autopurge 1h · /autopurge tempo:2d", ("só dono", "owner only")),
         (("/purge", "!purge"),
          "Apaga uma quantidade de mensagens mais recentes do canal, uma única vez. As fixadas são ignoradas. Limite de 2000 por execução, alcançando até as mensagens mais antigas.",
