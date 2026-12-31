@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-comandos-v34"
+VERSAO_SITE = "2026-12-30-cores-acima-v35"
 # Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
 # False esconde só a aba: backend e catálogo continuam. O seletor
 # de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
@@ -138,6 +138,11 @@ DEFAULT_CONFIG = {
         "dm_ligado": False,
         "dm_mensagem": "Oi, {membro}! Bem-vindo(a) ao {servidor} 🖤",
         "teste": {"id": 0, "canal": "", "quando": ""},
+    },
+    "cores": {
+        # Botão "Organizar cargos de cor acima": pedido pra Clair,
+        # que lê a config a cada 5 segundos e confirma de volta.
+        "organizar_pedido": {"id": 0, "quando": "", "pedido_id": ""},
     },
     "emojis": {
         "canal": "comandos-bot",
@@ -1199,6 +1204,9 @@ details.bloco .bloco-corpo{padding:0 18px 18px}
   padding:2px 7px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .cmd-vazio{display:none;color:var(--muted);text-align:center;padding:22px 10px;
   font-size:.95rem}
+.cmd-cores-box{background:#fffefb;border:1.5px solid var(--linha);
+  border-radius:18px;padding:15px 16px;margin-top:14px}
+.cmd-cores-box .btn{margin-top:12px}
 
 @media(min-width:700px){
   .tabs{grid-template-columns:repeat(7,1fr)}
@@ -2238,6 +2246,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
          "Pesquisa o perfil público de uma pessoa: foto, cargos, badges, Spotify/atividade e nicks anteriores que ela anotou.",
          "Looks up someone's public profile: photo, roles, badges, Spotify/activity and previous nicknames she recorded.",
          "!nick @pessoa", None),
+        (("/select", "!select"),
+         "Qualquer pessoa escolhe 1 cor pro nome, só uma por vez: escolher outra tira a anterior sozinha. Sem cor criada, o dono roda /cores primeiro.",
+         "Anyone picks 1 color for their name, only one at a time: picking another removes the previous one automatically. With no colors created, the owner runs /cores first.",
+         "!select rosa neon", None),
         (("!ping",), "Confere se ela está online.",
          "Checks if she is online.", "!ping", None),
         (("!servidor",), "Mostra membros, canais, cargos e dono do servidor.",
@@ -2280,13 +2292,17 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
          "Deletes channel messages for the time you set, from seconds to years. Pinned messages are ignored.",
          "!autopurge 1 hora", ("só dono", "owner only")),
         (("/cargo adicionar", "/cargo remover", "!cargo"),
-         "Dá ou tira um cargo pelo nome. Sem pessoa, mexe no seu; em outra pessoa, só o dono.",
-         "Gives or removes a role by name. With no person, it changes yours; on someone else, owner only.",
-         "!cargo adicionar mulher", None),
+         "Dá ou tira um cargo pelo nome. Só administrador do servidor usa, inclusive no próprio cargo.",
+         "Gives or removes a role by name. Server admins only, including on your own roles.",
+         "!cargo adicionar mulher", ("só admin", "admin only")),
         (("/cores", "!cores"),
-         "Cria em massa os cargos só de cor pro perfil, em degradê, sem permissão nenhuma.",
-         "Creates all the color-only profile roles at once, in gradients, with no permissions.",
+         "Cria em massa os cargos só de cor pro perfil, em degradê, sem permissão nenhuma — e deixa eles acima dos outros cargos, porque cargo de cor precisa ficar acima pra cor aparecer no nome.",
+         "Creates all the color-only profile roles at once, in gradients, with no permissions — placed above the other roles, because a color role must sit above the rest for the color to show on the name.",
          "!cores", ("só dono", "owner only")),
+        (("/organizarcores", "!organizarcores"),
+         "Coloca os cargos de cor acima dos outros cargos de novo, logo abaixo do cargo dela, pra cor aparecer no nome mesmo sem permissão nenhuma.",
+         "Puts the color roles above the other roles again, right below her role, so the color shows on the name even with no permissions.",
+         "!organizarcores", ("só admin", "admin only")),
         (("/nukecores", "!nukecores", "nukecores"),
          "Apaga todos os cargos de cor que ela criou, só esses.",
          "Deletes every color role she created, only those.",
@@ -2361,6 +2377,23 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         "vazio": ("No command found with that name."
                   if idioma_site == "en" else
                   "Nenhum comando achado com esse nome."),
+        "cores_titulo": ("🎨 Color roles go on top"
+                         if idioma_site == "en" else
+                         "🎨 Cargo de cor fica acima"),
+        "cores_desc": ("A color role must sit above the other roles "
+                       "for the color to show on the name, even with "
+                       "no permissions at all. She keeps them right "
+                       "below her own role, above the roles full of "
+                       "permissions."
+                       if idioma_site == "en" else
+                       "Cargo de cor precisa ficar acima dos outros "
+                       "cargos pra cor aparecer no nome, mesmo sem "
+                       "permissão nenhuma. Ela deixa eles logo abaixo "
+                       "do cargo dela, acima daqueles cheios de "
+                       "permissão."),
+        "cores_btn": ("⬆️ Organize color roles on top"
+                      if idioma_site == "en" else
+                      "⬆️ Organizar cargos de cor acima"),
     }
     comandos_html = f"""
         <p class="aba-desc">{_cmd_txt['desc']}</p>
@@ -2369,7 +2402,13 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <div class="cmd-lista">{_cmd_lista_html(_cmd_utilitarios)}</div></div>
         <div class="grupo" data-cmd-grupo><h3 class="grupo-titulo"><span class="g-ico">🛠️</span>{_cmd_txt['admin']}</h3><div class="grupo-desc">{_cmd_txt['admin_desc']}</div>
         <div class="cmd-lista">{_cmd_lista_html(_cmd_administrativos)}</div></div>
-        <div class="cmd-vazio" id="cmd-vazio">{_cmd_txt['vazio']}</div>"""
+        <div class="cmd-vazio" id="cmd-vazio">{_cmd_txt['vazio']}</div>
+        <div class="cmd-cores-box">
+          <div class="cmd-nomes"><code>{_cmd_txt['cores_titulo']}</code></div>
+          <div class="cmd-desc">{_cmd_txt['cores_desc']}</div>
+          <button class="btn teste" type="button" id="btn-organizar-cores">{_cmd_txt['cores_btn']}</button>
+          <div class="hint" id="organizar-cores-status"></div>
+        </div>"""
     # Seletor de emoji do status (pedido de 2026-12-30): tabelinha
     # estilo Discord, emoji do lado do texto, busca na internet.
     emoji_status_html = f"""
@@ -3100,6 +3139,43 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         }});
         var vazio=$("cmd-vazio");
         if(vazio) vazio.style.display=achou?"none":"block";
+      }});
+    }}
+    var btnCores=$("btn-organizar-cores");
+    if(btnCores){{
+      btnCores.addEventListener("click",function(){{
+        var status=$("organizar-cores-status");
+        var en=idiomaSiteAtual()==="en";
+        btnCores.disabled=true;
+        if(status) status.textContent=en?"Asking her to organize…":"Pedindo pra ela organizar…";
+        var pedidoId=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+        fetch("/api/cores/organizar",{{method:"POST",credentials:"same-origin",
+          headers:{{"Content-Type":"application/json"}},
+          body:JSON.stringify({{pedido_id:pedidoId}})}})
+        .then(function(r){{return r.json()}})
+        .then(function(d){{
+          if(!d.ok) throw new Error(d.erro||"erro");
+          if(status) status.textContent=en?"Request sent! She organizes in a few seconds…":"Pedido enviado! Ela organiza em poucos segundos…";
+          var tentativas=0;
+          var timer=setInterval(function(){{
+            tentativas++;
+            fetch("/api/cores/confirmacao?id="+encodeURIComponent(d.id),{{credentials:"same-origin"}})
+            .then(function(r){{return r.json()}})
+            .then(function(c){{
+              if(c && c.confirmacao && String(c.confirmacao.id)===String(d.id)){{
+                clearInterval(timer); btnCores.disabled=false;
+                if(status) status.textContent=(c.confirmacao.ok?"✓ ":"⚠️ ")+c.confirmacao.mensagem;
+              }} else if(tentativas>=20){{
+                clearInterval(timer); btnCores.disabled=false;
+                if(status) status.textContent=en?"Request sent — she may take a bit. Check the roles in Discord.":"Pedido enviado — ela pode demorar um pouquinho. Confere os cargos no Discord.";
+              }}
+            }}).catch(function(){{}});
+          }},2000);
+        }})
+        .catch(function(e){{
+          btnCores.disabled=false;
+          if(status) status.textContent="⚠️ "+(e.message||e);
+        }});
       }});
     }}
     var acaoAtual="";
@@ -3854,6 +3930,12 @@ class Handler(BaseHTTPRequestHandler):
             if not self.logged_in():
                 return self.send_json({"erro": "sessão vencida"}, 401)
             return self.send_json(load_emojis_state())
+        if path == "/api/cores/confirmacao":
+            if not self.logged_in():
+                return self.send_json({"erro": "sessão vencida"}, 401)
+            return self.send_json(
+                {"confirmacao": load_emojis_state().get(
+                    "cores_confirmacao") or {}})
         if path == "/api/perfil-atual":
             if not self.logged_in():
                 return self.send_json({"erro": "sessão vencida"}, 401)
@@ -4013,6 +4095,64 @@ class Handler(BaseHTTPRequestHandler):
                 }
             save_emojis_state(state)
             return self.send_json({"ok": True})
+        if path == "/api/cores/confirmacao":
+            # A Clair confirma que organizou os cargos de cor.
+            token = self.headers.get("X-Clair-Token", "")
+            if not CLAIR_TOKEN or not hmac.compare_digest(token, CLAIR_TOKEN):
+                self.drain_body()
+                return self.send_json({"erro": "token inválido"}, 401)
+            body = self.read_body()
+            if body is None:
+                return self.send_json({"erro": "grande demais"}, 413)
+            try:
+                dados = json.loads(body.decode("utf-8"))
+            except Exception:
+                return self.send_json({"erro": "json inválido"}, 400)
+            if not isinstance(dados, dict):
+                return self.send_json({"erro": "json inválido"}, 400)
+            state = load_emojis_state()
+            state["cores_confirmacao"] = {
+                "id": dados.get("id"),
+                "ok": bool(dados.get("ok")),
+                "mensagem": str(dados.get("mensagem") or "")[:500],
+            }
+            save_emojis_state(state)
+            return self.send_json({"ok": True})
+        if path == "/api/cores/organizar":
+            # Botão da aba Comandos: dono pede pra Clair colocar os
+            # cargos de cor acima dos outros. O pedido vai pela
+            # config, que ela lê a cada 5 segundos e confirma aqui.
+            if not self.logged_in():
+                self.drain_body()
+                return self.send_json(
+                    {"ok": False, "erro": "Sessão vencida. Recarrega a página e entra de novo."}, 401)
+            body = self.read_body()
+            if body is None:
+                return self.send_json({"ok": False, "erro": "Pedido grande demais."}, 413)
+            try:
+                dados = json.loads(body.decode("utf-8"))
+            except Exception:
+                return self.send_json({"ok": False, "erro": "Pedido inválido."}, 400)
+            if not isinstance(dados, dict):
+                return self.send_json({"ok": False, "erro": "Pedido inválido."}, 400)
+            cfg = load_config()
+            cores_cfg = cfg.get("cores") or {}
+            anterior = cores_cfg.get("organizar_pedido") or {}
+            pedido_id = str(dados.get("pedido_id") or "")[:40]
+            if pedido_id and pedido_id == anterior.get("pedido_id"):
+                return self.send_json({"ok": True, "id": anterior.get("id")})
+            try:
+                novo_id = int(anterior.get("id") or 0) + 1
+            except (TypeError, ValueError):
+                novo_id = 1
+            import datetime as _dt
+            cfg["cores"] = {"organizar_pedido": {
+                "id": novo_id,
+                "quando": _dt.datetime.now(_dt.timezone.utc).isoformat(),
+                "pedido_id": pedido_id,
+            }}
+            save_config(cfg)
+            return self.send_json({"ok": True, "id": novo_id})
         if path == "/api/emojis/enviar":
             # Dono pede pra Clair mandar um emoji/figurinha num canal,
             # usar um emoji no status ou colocar na bio. O pedido vai
