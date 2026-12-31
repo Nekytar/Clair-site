@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-emoji-status-visivel-v32"
+VERSAO_SITE = "2026-12-30-comandos-v33"
 # Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
 # False esconde só a aba: backend e catálogo continuam. O seletor
 # de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
@@ -172,6 +172,7 @@ TRADUCOES_SITE = {
         "📝 Draft restored — pick up where you left off. Tap Save to apply.",
     "👤 Perfil": "👤 Profile",
     "⚙️ Funções": "⚙️ Features",
+    "⌨️ Comandos": "⌨️ Commands",
     "👋 Bem-vindos": "👋 Welcome",
     "💬 Quem pode falar": "💬 Who can talk",
     "🛡️ Moderação": "🛡️ Moderation",
@@ -1180,8 +1181,28 @@ details.bloco .bloco-corpo{padding:0 18px 18px}
 .editor-visual img.emoji-editor{width:1.45em;height:1.45em;vertical-align:-0.32em;
   object-fit:contain;margin:0 1px}
 
+/* ---- aba Comandos: utilitários x administrativos ---- */
+.cmd-busca{margin-top:14px}
+.cmd-lista{display:grid;gap:10px;margin-top:14px}
+.cmd-item{background:#fffefb;border:1.5px solid var(--linha);border-radius:18px;
+  padding:15px 16px}
+.cmd-nomes{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.cmd-nomes code{background:var(--lavanda);color:var(--tinta);border-radius:9px;
+  padding:4px 9px;font-size:.92rem;font-weight:800;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.cmd-selo{margin-left:auto;background:linear-gradient(135deg,var(--violeta),var(--rosa));
+  color:#fff;border-radius:999px;padding:4px 11px;font-size:.74rem;
+  font-weight:800;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.cmd-desc{color:var(--tinta-2);font-size:.94rem;line-height:1.5;margin-top:9px}
+.cmd-ex{color:var(--muted);font-size:.86rem;line-height:1.5;margin-top:6px}
+.cmd-ex code{background:#f3ecff;color:var(--violeta);border-radius:7px;
+  padding:2px 7px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.cmd-vazio{display:none;color:var(--muted);text-align:center;padding:22px 10px;
+  font-size:.95rem}
+
 @media(min-width:700px){
-  .tabs{grid-template-columns:repeat(6,1fr)}
+  .tabs{grid-template-columns:repeat(7,1fr)}
+  .tabs button{font-size:.86rem;padding:12px 2px}
   .bv-sticky{top:96px}
   #aba-bemvindos input,#aba-bemvindos textarea,#aba-bemvindos select,
   #aba-bemvindos details.bloco,#aba-bemvindos label{scroll-margin-top:calc(34vh + 112px)}
@@ -2188,8 +2209,9 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     emojis_json = json.dumps(emojis_estado, ensure_ascii=False).replace("</", "<\\/")
     teste_cfg = bv.get("teste") or {}
     teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
-    abas_validas = ("perfil", "funcoes", "bemvindos", "autorizados",
-                    "moderacao", "automod") + (("emojis",) if MOSTRAR_EMOJIS_UI else ())
+    abas_validas = ("perfil", "funcoes", "comandos", "bemvindos",
+                    "autorizados", "moderacao",
+                    "automod") + (("emojis",) if MOSTRAR_EMOJIS_UI else ())
     if aba not in abas_validas:
         aba = "bemvindos" if msg.startswith("Teste pedido") else "perfil"
     try:
@@ -2205,6 +2227,153 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     btn_emojis_html = (
         f'<button type="button" data-aba="emojis"{cls_btn("emojis")}>'
         '😈 Emojis</button>' if MOSTRAR_EMOJIS_UI else "")
+    # Aba Comandos (pedido de 2026-12-30): organizar o que ela já sabe
+    # fazer em utilitários e administrativos. Só entra comando que
+    # existe de verdade no main.py dela; sem liga/desliga inventado.
+    # Cada item: (nomes, descrição PT, descrição EN, exemplo, selo PT/EN)
+    _cmd_utilitarios = [
+        (("!ajuda",), "Mostra a lista de comandos dela no Discord.",
+         "Shows her command list on Discord.", "!ajuda", None),
+        (("/nick", "!nick"),
+         "Pesquisa o perfil público de uma pessoa: foto, cargos, badges, Spotify/atividade e nicks anteriores que ela anotou.",
+         "Looks up someone's public profile: photo, roles, badges, Spotify/activity and previous nicknames she recorded.",
+         "!nick @pessoa", None),
+        (("!ping",), "Confere se ela está online.",
+         "Checks if she is online.", "!ping", None),
+        (("!servidor",), "Mostra membros, canais, cargos e dono do servidor.",
+         "Shows the server's members, channels, roles and owner.",
+         "!servidor", None),
+        (("!canais",), "Lista os canais de texto do servidor.",
+         "Lists the server's text channels.", "!canais", None),
+        (("!cargos",), "Lista os cargos do servidor, de cima pra baixo.",
+         "Lists the server roles, top to bottom.", "!cargos", None),
+        (("!uso",), "Mostra quanto da IA gratuita ela já usou desde que ligou.",
+         "Shows how much of the free AI she has used since turning on.",
+         "!uso", None),
+        (("!memoria",), "Mostra o que ela guardou na memória permanente.",
+         "Shows what she saved in her permanent memory.", "!memoria",
+         ("só dono", "owner only")),
+        (("!dado",), "Rola um dado de 1 a 6.",
+         "Rolls a die from 1 to 6.", "!dado", None),
+        (("!moeda",), "Joga cara ou coroa.",
+         "Flips heads or tails.", "!moeda", None),
+        (("!tabuada",), "Mostra a tabuada reduzida de um número de 2 a 9.",
+         "Shows the reduced times table for a number from 2 to 9.",
+         "!tabuada 7", None),
+        (("!imagem",), "Gera uma imagem a partir da descrição.",
+         "Generates an image from a description.",
+         "!imagem um gato astronauta na lua", None),
+        (("!voce",), "Busca uma imagem na internet.",
+         "Searches for an image on the internet.", "!voce gato preto", None),
+        (("!avatar",), "Mostra a foto de perfil de alguém em tamanho grande.",
+         "Shows someone's profile photo in large size.",
+         "!avatar @pessoa", None),
+        (("!iconedoservidor",), "Mostra o ícone do servidor em tamanho grande.",
+         "Shows the server icon in large size.", "!iconedoservidor", None),
+        (("!limpardm",),
+         "Apaga as mensagens dela no seu privado com ela.",
+         "Deletes her messages in your DM with her.", "!limpardm", None),
+    ]
+    _cmd_administrativos = [
+        (("/autopurge", "!autopurge"),
+         "Apaga as mensagens do canal pelo tempo que você botar, de segundos até anos. As fixadas são ignoradas.",
+         "Deletes channel messages for the time you set, from seconds to years. Pinned messages are ignored.",
+         "!autopurge 1 hora", ("só dono", "owner only")),
+        (("/cargo adicionar", "/cargo remover", "!cargo"),
+         "Dá ou tira um cargo pelo nome. Sem pessoa, mexe no seu; em outra pessoa, só o dono.",
+         "Gives or removes a role by name. With no person, it changes yours; on someone else, owner only.",
+         "!cargo adicionar mulher", None),
+        (("/cor", "!cor"),
+         "Muda a cor de um cargo: nome da cor, código ou aleatória.",
+         "Changes a role's color: color name, code or random.",
+         "!cor mulher aleatória", ("só dono", "owner only")),
+        (("/cores", "!cores"),
+         "Cria em massa os cargos só de cor pro perfil, em degradê, sem permissão nenhuma.",
+         "Creates all the color-only profile roles at once, in gradients, with no permissions.",
+         "!cores", ("só dono", "owner only")),
+        (("/nukecores", "!nukecores", "nukecores"),
+         "Apaga todos os cargos de cor que ela criou, só esses.",
+         "Deletes every color role she created, only those.",
+         "nukecores", ("só dono", "owner only")),
+        (("!criarcanal", "!apagarcanal"),
+         "Cria ou apaga um canal de texto ou de voz.",
+         "Creates or deletes a text or voice channel.",
+         "!criarcanal texto laboratorio", ("só dono", "owner only")),
+        (("!criarcargo", "!movercargo"),
+         "Cria um cargo novo ou move um cargo pra cima ou pra baixo.",
+         "Creates a new role or moves a role up or down.",
+         "!criarcargo Nome do Cargo", ("só dono", "owner only")),
+        (("!limpar",), "Apaga uma quantidade de mensagens do canal.",
+         "Deletes a number of messages from the channel.",
+         "!limpar 10", ("só dono", "owner only")),
+        (("!ia on", "!ia off"), "Liga ou desliga o modo IA de conversa dela.",
+         "Turns her AI chat mode on or off.", "!ia off",
+         ("só dono", "owner only")),
+        (("!voz",), "Liga ou desliga ela responder com áudio.",
+         "Turns her audio replies on or off.", "!voz off",
+         ("só dono", "owner only")),
+        (("!entrar", "!sair", "!falar"),
+         "Entra na sua call, sai da call ou fala um texto na call.",
+         "Joins your call, leaves the call or speaks a text in the call.",
+         "!entrar", ("só dono", "owner only")),
+        (("!permitir", "!tirarpermissao", "!permitidos"),
+         "Decide quem mais pode falar com ela e mostra quem está autorizado.",
+         "Decides who else can talk to her and shows who is allowed.",
+         "!permitir @pessoa", ("só dono", "owner only")),
+        (("conversando com ela",),
+         "Administração por conversa: pede falando normal que ela cria/apaga canal e cargo, bane, silencia, mexe em convite, emoji, webhook e mais.",
+         "Administration by chat: just ask normally and she creates/deletes channels and roles, bans, mutes, handles invites, emojis, webhooks and more.",
+         "cria um canal chamado laboratorio", ("só dono", "owner only")),
+    ]
+    def _cmd_lista_html(itens):
+        partes = []
+        for nomes, desc_pt, desc_en, exemplo, selo in itens:
+            desc = desc_en if idioma_site == "en" else desc_pt
+            selo_txt = ""
+            if selo:
+                selo_txt = ('<span class="cmd-selo">'
+                            + esc(selo[1] if idioma_site == "en" else selo[0])
+                            + "</span>")
+            nomes_html = "".join(f"<code>{esc(n)}</code>" for n in nomes)
+            busca = " ".join(nomes) + " " + desc_pt + " " + desc_en
+            partes.append(
+                f'<div class="cmd-item" data-busca="{esc(busca.lower())}">'
+                f'<div class="cmd-nomes">{nomes_html}{selo_txt}</div>'
+                f'<div class="cmd-desc">{esc(desc)}</div>'
+                f'<div class="cmd-ex">{"Example" if idioma_site == "en" else "Exemplo"}: '
+                f"<code>{esc(exemplo)}</code></div></div>")
+        return "".join(partes)
+    _cmd_txt = {
+        "desc": ("Everything she already knows how to do, organized. "
+                 "Slash answers only you can see; ! answers in the channel."
+                 if idioma_site == "en" else
+                 "Tudo que ela já sabe fazer, organizado. Resposta de "
+                 "slash só você vê; resposta de ! aparece no canal."),
+        "busca": ("Search a command…" if idioma_site == "en"
+                  else "Buscar um comando…"),
+        "util": "Utilities" if idioma_site == "en" else "Utilitários",
+        "util_desc": ("Lookups and everyday use."
+                      if idioma_site == "en" else
+                      "Consulta e uso do dia a dia."),
+        "admin": ("Administrative" if idioma_site == "en"
+                  else "Administrativos"),
+        "admin_desc": ("Commands that change the server. Owner only, "
+                       "except where noted."
+                       if idioma_site == "en" else
+                       "Comandos que mexem no servidor. Só o dono usa, "
+                       "salvo onde estiver marcado."),
+        "vazio": ("No command found with that name."
+                  if idioma_site == "en" else
+                  "Nenhum comando achado com esse nome."),
+    }
+    comandos_html = f"""
+        <p class="aba-desc">{_cmd_txt['desc']}</p>
+        <input type="text" class="cmd-busca" id="cmd-busca" enterkeyhint="search" autocomplete="off" placeholder="🔎 {_cmd_txt['busca']}">
+        <div class="grupo" data-cmd-grupo><h3 class="grupo-titulo"><span class="g-ico">🧰</span>{_cmd_txt['util']}</h3><div class="grupo-desc">{_cmd_txt['util_desc']}</div>
+        <div class="cmd-lista">{_cmd_lista_html(_cmd_utilitarios)}</div></div>
+        <div class="grupo" data-cmd-grupo><h3 class="grupo-titulo"><span class="g-ico">🛠️</span>{_cmd_txt['admin']}</h3><div class="grupo-desc">{_cmd_txt['admin_desc']}</div>
+        <div class="cmd-lista">{_cmd_lista_html(_cmd_administrativos)}</div></div>
+        <div class="cmd-vazio" id="cmd-vazio">{_cmd_txt['vazio']}</div>"""
     # Seletor de emoji do status (pedido de 2026-12-30): tabelinha
     # estilo Discord, emoji do lado do texto, busca na internet.
     emoji_status_html = f"""
@@ -2272,6 +2441,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       <nav class="tabs" id="tabs">
         <button type="button" data-aba="perfil"{cls_btn("perfil")}>👤 Perfil</button>
         <button type="button" data-aba="funcoes"{cls_btn("funcoes")}>⚙️ Funções</button>
+        <button type="button" data-aba="comandos"{cls_btn("comandos")}>⌨️ Comandos</button>
         <button type="button" data-aba="bemvindos"{cls_btn("bemvindos")}>👋 Bem-vindos</button>
         <button type="button" data-aba="autorizados"{cls_btn("autorizados")}>💬 Quem pode falar</button>
         <button type="button" data-aba="moderacao"{cls_btn("moderacao")}>🛡️ Moderação</button>
@@ -2352,6 +2522,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <p class="aba-desc">Liga e desliga o que ela faz. Chavinha acesa em dourado = ligado.</p>
         {idiomas_html}
         {funcoes_html}</section>
+
+      <section class="{cls_sec('comandos')}" id="aba-comandos"><h2><span class="h2-ico">⌨️</span>Comandos</h2>
+        {comandos_html}
+      </section>
 
       <section class="{cls_sec('autorizados')}" id="aba-autorizados"><h2><span class="h2-ico">💬</span>Quem pode falar com ela</h2>
         <p class="aba-desc">Além de você, quem ela escuta — e a palavra secreta pra ela te reconhecer.</p>
@@ -2911,6 +3085,27 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         window.scrollTo({{top:0,behavior:"smooth"}});
       }});
     }});
+    var cmdBusca=$("cmd-busca");
+    if(cmdBusca){{
+      cmdBusca.addEventListener("input",function(){{
+        var termo=cmdBusca.value.trim().toLowerCase()
+          .normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+        var achou=0;
+        document.querySelectorAll("[data-cmd-grupo]").forEach(function(grupo){{
+          var visiveis=0;
+          grupo.querySelectorAll(".cmd-item").forEach(function(item){{
+            var texto=(item.dataset.busca||"")
+              .normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");
+            var mostra=!termo || texto.indexOf(termo)!==-1;
+            item.style.display=mostra?"":"none";
+            if(mostra){{visiveis++;achou++;}}
+          }});
+          grupo.style.display=visiveis?"":"none";
+        }});
+        var vazio=$("cmd-vazio");
+        if(vazio) vazio.style.display=achou?"none":"block";
+      }});
+    }}
     var acaoAtual="";
     $("btn-teste").addEventListener("click",function(){{acaoAtual="teste";$("f-acao").value="teste"}});
     $("btn-salvar").addEventListener("click",function(){{acaoAtual="";$("f-acao").value=""}});
@@ -4288,7 +4483,7 @@ class Handler(BaseHTTPRequestHandler):
             }
             save_config(cfg)
             aba_volta = fields.get("aba_atual", "perfil")
-            if aba_volta not in ("perfil", "funcoes", "bemvindos", "autorizados", "moderacao", "automod") + (("emojis",) if MOSTRAR_EMOJIS_UI else ()):
+            if aba_volta not in ("perfil", "funcoes", "comandos", "bemvindos", "autorizados", "moderacao", "automod") + (("emojis",) if MOSTRAR_EMOJIS_UI else ()):
                 aba_volta = "bemvindos" if pedir_teste else "perfil"
             try:
                 pos_volta = max(0, min(100000, int(fields.get("posicao") or 0)))
