@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-comandos-v33"
+VERSAO_SITE = "2026-12-30-comandos-v34"
 # Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
 # False esconde só a aba: backend e catálogo continuam. O seletor
 # de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
@@ -2283,10 +2283,6 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
          "Dá ou tira um cargo pelo nome. Sem pessoa, mexe no seu; em outra pessoa, só o dono.",
          "Gives or removes a role by name. With no person, it changes yours; on someone else, owner only.",
          "!cargo adicionar mulher", None),
-        (("/cor", "!cor"),
-         "Muda a cor de um cargo: nome da cor, código ou aleatória.",
-         "Changes a role's color: color name, code or random.",
-         "!cor mulher aleatória", ("só dono", "owner only")),
         (("/cores", "!cores"),
          "Cria em massa os cargos só de cor pro perfil, em degradê, sem permissão nenhuma.",
          "Creates all the color-only profile roles at once, in gradients, with no permissions.",
