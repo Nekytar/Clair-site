@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-select-aleatoria-v38"
+VERSAO_SITE = "2026-12-30-purge-v39"
 # Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
 # False esconde só a aba: backend e catálogo continuam. O seletor
 # de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
@@ -2286,6 +2286,10 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
          "Apaga as mensagens do canal pelo tempo que você botar, de segundos até anos. As fixadas são ignoradas.",
          "Deletes channel messages for the time you set, from seconds to years. Pinned messages are ignored.",
          "!autopurge 1 hora", ("só dono", "owner only")),
+        (("/purge", "!purge"),
+         "Apaga uma quantidade de mensagens mais recentes do canal, uma única vez. As fixadas são ignoradas. Limite de 2000 por execução, alcançando até as mensagens mais antigas.",
+         "Deletes a number of the channel's most recent messages, in one go. Pinned messages are ignored. Limit of 2000 per run, reaching even the oldest messages.",
+         "!purge 10 · /purge quantidade:10", ("só admin", "admin only")),
         (("/cargo adicionar", "/cargo remover", "!cargo"),
          "Dá ou tira um cargo pelo nome. Só administrador do servidor usa, inclusive no próprio cargo.",
          "Gives or removes a role by name. Server admins only, including on your own roles.",
