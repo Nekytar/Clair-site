@@ -33,7 +33,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-auto-cores-v37"
+VERSAO_SITE = "2026-12-30-select-aleatoria-v38"
 # Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
 # False esconde só a aba: backend e catálogo continuam. O seletor
 # de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
@@ -2242,8 +2242,8 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
          "Looks up someone's public profile: photo, roles, badges, Spotify/activity and previous nicknames she recorded.",
          "!nick @pessoa", None),
         (("/select", "!select"),
-         "Qualquer pessoa escolhe 1 cor pro nome, só uma por vez: escolher outra tira a anterior sozinha. Membro comum só pega a própria cor; administrador pode trocar a cor de um membro ou bot. Sem cor criada, o dono roda /cores primeiro.",
-         "Anyone picks 1 color for their name, only one at a time: picking another removes the previous one automatically. Regular members only pick their own color; admins can change a member's or bot's color. With no colors created, the owner runs /cores first.",
+         "Qualquer pessoa escolhe 1 cor pro nome, só uma por vez: escolher outra tira a anterior sozinha. Membro comum só pega a própria cor; administrador pode trocar a cor de um membro ou bot, escolhendo a pessoa no comando. Tem preto, branco e cor aleatória. Sem cor criada, o dono roda /cores primeiro.",
+         "Anyone picks 1 color for their name, only one at a time: picking another removes the previous one automatically. Regular members only pick their own color; admins can change a member's or bot's color by picking the person in the command. Includes black, white and a random color option. With no colors created, the owner runs /cores first.",
          "!select rosa neon · admin: !select @pessoa rosa neon", None),
         (("!ping",), "Confere se ela está online.",
          "Checks if she is online.", "!ping", None),
