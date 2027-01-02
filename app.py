@@ -26,6 +26,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
 EMOJIS_STATE_PATH = os.path.join(BASE_DIR, "emojis-estado.json")
 PERFIL_ATUAL_PATH = os.path.join(BASE_DIR, "perfil-atual.json")
+SERVIDORES_PATH = os.path.join(BASE_DIR, "servidores.json")
 PORT = int(os.environ.get("PORT", "10000"))
 SITE_PASSWORD = os.environ.get("SITE_PASSWORD", "")
 CLAIR_TOKEN = os.environ.get("CLAIR_TOKEN", "")
@@ -33,7 +34,7 @@ SECRET_KEY = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 
 MAX_IMAGE_BYTES = 2 * 1024 * 1024  # 2 MB por imagem
 MAX_BODY_BYTES = 9 * 1024 * 1024
-VERSAO_SITE = "2026-12-30-purge-v39"
+VERSAO_SITE = "2027-01-01-servidores-v40"
 # Gabriel não gostou da aba Emojis e pediu tirar por enquanto.
 # False esconde só a aba: backend e catálogo continuam. O seletor
 # de emoji do status na aba Perfil voltou em 2026-12-30 a pedido
@@ -176,6 +177,9 @@ TRADUCOES_SITE = {
     "👋 Bem-vindos": "👋 Welcome",
     "💬 Quem pode falar": "💬 Who can talk",
     "🛡️ Moderação": "🛡️ Moderation",
+    "🏰 Servidores": "🏰 Servers",
+    "Servidores": "Servers",
+    "Os servidores do Discord onde ela está agora.": "The Discord servers she is in right now.",
     "Perfil": "Profile",
     "Como ela aparece no Discord: nome, foto, banner, bio e status.":
         "How she appears on Discord: name, photo, banner, bio and status.",
@@ -607,6 +611,61 @@ def save_perfil_atual(perfil):
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(perfil, f, ensure_ascii=False)
         os.replace(tmp, PERFIL_ATUAL_PATH)
+
+
+# ---------- servidores onde ela está (publicado pela Clair) ----------
+# Mesmo esquema do perfil atual: só leitura, separado da config.
+# Ela republica a cada minuto e ao entrar/sair de servidor.
+_RE_ICONE_DISCORD = re.compile(
+    r"https://cdn\.discordapp\.com/icons/\d+/[A-Za-z0-9_]+"
+    r"\.(?:png|jpg|jpeg|gif|webp)(?:\?size=\d+)?")
+
+
+def _limpar_servidores(dados):
+    if not isinstance(dados, dict):
+        return None
+    servidores = []
+    for item in (dados.get("servidores") or [])[:200]:
+        if not isinstance(item, dict):
+            continue
+        sid = str(item.get("id") or "")
+        if not sid.isdigit():
+            continue
+        icone = str(item.get("icone_url") or "")
+        try:
+            membros = max(0, int(item.get("membros") or 0))
+        except (TypeError, ValueError):
+            membros = 0
+        dono_id = str(item.get("dono_id") or "")
+        servidores.append({
+            "id": sid,
+            "nome": str(item.get("nome") or "")[:100],
+            "membros": membros,
+            "icone_url": icone if _RE_ICONE_DISCORD.fullmatch(icone) else "",
+            "dono": str(item.get("dono") or "")[:64],
+            "dono_id": dono_id if dono_id.isdigit() else "",
+        })
+    return {"servidores": servidores,
+            "atualizado_em": str(dados.get("atualizado_em") or "")[:64]}
+
+
+def load_servidores():
+    try:
+        with open(SERVIDORES_PATH, "r", encoding="utf-8") as f:
+            limpo = _limpar_servidores(json.load(f))
+        if limpo is not None:
+            return limpo
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    return {"servidores": [], "atualizado_em": ""}
+
+
+def save_servidores(dados):
+    with _lock:
+        tmp = SERVIDORES_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(dados, f, ensure_ascii=False)
+        os.replace(tmp, SERVIDORES_PATH)
 
 
 # ---------- emojis públicos (emoji.gg) ----------
@@ -1181,6 +1240,20 @@ details.bloco .bloco-corpo{padding:0 18px 18px}
 .editor-visual img.emoji-editor{width:1.45em;height:1.45em;vertical-align:-0.32em;
   object-fit:contain;margin:0 1px}
 
+/* ---- aba Servidores: lista simples ---- */
+.srv-lista{display:grid;gap:10px;margin-top:14px}
+.srv-item{display:flex;gap:13px;align-items:center;background:#fffefb;
+  border:1.5px solid var(--linha);border-radius:18px;padding:14px 16px}
+.srv-icone{width:52px;height:52px;flex:none;border-radius:50%;
+  object-fit:cover;background:var(--lavanda);display:flex;
+  align-items:center;justify-content:center;font-size:1.4rem}
+.srv-nome{font-weight:800;color:var(--tinta);font-size:1.02rem;
+  overflow-wrap:anywhere}
+.srv-meta{color:var(--muted);font-size:.88rem;line-height:1.5;margin-top:2px;
+  overflow-wrap:anywhere}
+.srv-vazio{color:var(--muted);text-align:center;padding:22px 10px;
+  font-size:.95rem;line-height:1.55}
+
 /* ---- aba Comandos: utilitários x administrativos ---- */
 .cmd-busca{margin-top:14px}
 .cmd-lista{display:grid;gap:10px;margin-top:14px}
@@ -1204,7 +1277,7 @@ details.bloco .bloco-corpo{padding:0 18px 18px}
 .cmd-cores-box .btn{margin-top:12px}
 
 @media(min-width:700px){
-  .tabs{grid-template-columns:repeat(7,1fr)}
+  .tabs{grid-template-columns:repeat(8,1fr)}
   .tabs button{font-size:.86rem;padding:12px 2px}
   .bv-sticky{top:96px}
   #aba-bemvindos input,#aba-bemvindos textarea,#aba-bemvindos select,
@@ -2214,7 +2287,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     teste_canal = teste_cfg.get("canal") or bv.get("canal", "")
     abas_validas = ("perfil", "funcoes", "comandos", "bemvindos",
                     "autorizados", "moderacao",
-                    "automod") + (("emojis",) if MOSTRAR_EMOJIS_UI else ())
+                    "automod", "servidores") + (("emojis",) if MOSTRAR_EMOJIS_UI else ())
     if aba not in abas_validas:
         aba = "bemvindos" if msg.startswith("Teste pedido") else "perfil"
     try:
@@ -2454,6 +2527,38 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       </section>"""
     else:
         aba_emojis_html = ""
+    # Aba Servidores (pedido de 2027-01-01): só mostrar onde ela está.
+    _srv = load_servidores()
+    _srv_itens = []
+    for _g in _srv["servidores"]:
+        _icone = (f'<img class="srv-icone" src="{esc(_g["icone_url"])}" alt="">'
+                  if _g["icone_url"] else '<div class="srv-icone">🏰</div>')
+        _dono = f' · dono: {esc(_g["dono"])}' if _g["dono"] else ""
+        _srv_itens.append(
+            f'<div class="srv-item">{_icone}<div>'
+            f'<div class="srv-nome">{esc(_g["nome"])}</div>'
+            f'<div class="srv-meta">👥 {_g["membros"]} membros{_dono}<br>'
+            f'ID: {esc(_g["id"])}</div></div></div>')
+    _srv_quando = ""
+    if _srv["atualizado_em"]:
+        try:
+            import datetime as _dt_srv
+            _q = _dt_srv.datetime.fromisoformat(_srv["atualizado_em"])
+            _q = _q.astimezone(_dt_srv.timezone(
+                _dt_srv.timedelta(hours=-3)))
+            _srv_quando = _q.strftime("%d/%m/%Y às %H:%M")
+        except ValueError:
+            _srv_quando = ""
+    _srv_rodape = (f"Atualizado em {_srv_quando}. Ela confere de novo "
+                   "a cada minuto." if _srv_quando else
+                   "Ela ainda não mandou a lista. Espera um minutinho "
+                   "e recarrega a página.")
+    aba_servidores_html = f"""
+      <section class="{cls_sec('servidores')}" id="aba-servidores"><h2><span class="h2-ico">🏰</span>Servidores</h2>
+        <p class="aba-desc">Os servidores do Discord onde ela está agora.</p>
+        <div class="srv-lista" id="srv-lista">{''.join(_srv_itens) if _srv_itens else '<div class="srv-vazio">Nenhum servidor na lista ainda.</div>'}</div>
+        <div class="hint" id="srv-quando">{esc(_srv_rodape)}</div>
+      </section>"""
     body = f"""
     <header class="masthead"><div class="monograma"><span>C</span></div>
     <div class="masthead-txt"><h1>Clair<span class="ponto">.</span></h1>
@@ -2471,6 +2576,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
         <button type="button" data-aba="autorizados"{cls_btn("autorizados")}>💬 Quem pode falar</button>
         <button type="button" data-aba="moderacao"{cls_btn("moderacao")}>🛡️ Moderação</button>
         <button type="button" data-aba="automod"{cls_btn("automod")}>🤖 AutoMod</button>
+        <button type="button" data-aba="servidores"{cls_btn("servidores")}>🏰 Servidores</button>
         {btn_emojis_html}
       </nav>
 
@@ -2743,6 +2849,7 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
       </section>
 
 
+      {aba_servidores_html}
       {aba_emojis_html}
 
       <div class="hint" style="text-align:center;margin-top:16px">
@@ -3551,6 +3658,57 @@ def dashboard_page(cfg, msg="", erro="", aba="perfil", pos=0):
     document.querySelectorAll("#tabs button").forEach(function(b){{
       if(b.dataset.aba==="emojis") b.addEventListener("click",atualizarEmojis);
     }});
+    // Aba Servidores: busca a lista publicada pela Clair ao abrir a aba.
+    function atualizarServidores(){{
+      if(!window.fetch || !$("srv-lista")) return;
+      fetch("/api/servidores",{{credentials:"same-origin"}})
+        .then(function(r){{return r.ok?r.json():null}})
+        .then(function(d){{
+          if(!d) return;
+          var lista=$("srv-lista"); lista.textContent="";
+          var itens=d.servidores||[];
+          if(!itens.length){{
+            var v=document.createElement("div"); v.className="srv-vazio";
+            v.textContent="Nenhum servidor na lista ainda.";
+            lista.appendChild(v);
+          }}
+          itens.forEach(function(g){{
+            var item=document.createElement("div"); item.className="srv-item";
+            if(g.icone_url){{
+              var img=document.createElement("img");
+              img.className="srv-icone"; img.src=g.icone_url; img.alt="";
+              item.appendChild(img);
+            }}else{{
+              var ico=document.createElement("div");
+              ico.className="srv-icone"; ico.textContent="🏰";
+              item.appendChild(ico);
+            }}
+            var txt=document.createElement("div");
+            var nome=document.createElement("div");
+            nome.className="srv-nome"; nome.textContent=g.nome||"";
+            var meta=document.createElement("div");
+            meta.className="srv-meta";
+            meta.textContent="👥 "+(g.membros||0)+" membros"+
+              (g.dono?(" · dono: "+g.dono):"");
+            meta.appendChild(document.createElement("br"));
+            meta.appendChild(document.createTextNode("ID: "+(g.id||"")));
+            txt.appendChild(nome); txt.appendChild(meta);
+            item.appendChild(txt); lista.appendChild(item);
+          }});
+          if(d.atualizado_em && $("srv-quando")){{
+            var q=new Date(d.atualizado_em);
+            if(!isNaN(q)) $("srv-quando").textContent=
+              "Atualizado em "+q.toLocaleString("pt-BR",
+                {{day:"2-digit",month:"2-digit",year:"numeric",
+                  hour:"2-digit",minute:"2-digit"}})+
+              ". Ela confere de novo a cada minuto.";
+          }}
+        }}).catch(function(){{}});
+    }}
+    document.querySelectorAll("#tabs button").forEach(function(b){{
+      if(b.dataset.aba==="servidores")
+        b.addEventListener("click",atualizarServidores);
+    }});
     function copiarTexto(txt){{
       function ok(){{mostrarToast("Código copiado: "+txt)}}
       if(navigator.clipboard && navigator.clipboard.writeText){{
@@ -3887,6 +4045,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self.logged_in():
                 return self.send_json({"erro": "sessão vencida"}, 401)
             return self.send_json(load_perfil_atual())
+        if path == "/api/servidores":
+            if not self.logged_in():
+                return self.send_json({"erro": "sessão vencida"}, 401)
+            return self.send_json(load_servidores())
         if path == "/api/emojis/publicos":
             if not self.logged_in():
                 return self.send_json(
@@ -4007,6 +4169,28 @@ class Handler(BaseHTTPRequestHandler):
                 _dt.timezone.utc).isoformat()
             save_perfil_atual(limpo)
             return self.send_json({"ok": True})
+        if path == "/api/servidores":
+            # A Clair publica os servidores onde ela está (só leitura).
+            token = self.headers.get("X-Clair-Token", "")
+            if not CLAIR_TOKEN or not hmac.compare_digest(token, CLAIR_TOKEN):
+                self.drain_body()
+                return self.send_json({"erro": "token inválido"}, 401)
+            body = self.read_body()
+            if body is None:
+                return self.send_json({"erro": "grande demais"}, 413)
+            try:
+                dados = json.loads(body.decode("utf-8"))
+            except Exception:
+                return self.send_json({"erro": "json inválido"}, 400)
+            limpo = _limpar_servidores(dados)
+            if limpo is None:
+                return self.send_json({"erro": "json inválido"}, 400)
+            import datetime as _dt
+            limpo["atualizado_em"] = _dt.datetime.now(
+                _dt.timezone.utc).isoformat()
+            save_servidores(limpo)
+            return self.send_json({"ok": True,
+                                   "servidores": len(limpo["servidores"])})
         if path in ("/api/emojis/catalogo", "/api/emojis/confirmacao"):
             # A Clair publica o que pode mandar e confirma cada envio.
             token = self.headers.get("X-Clair-Token", "")
@@ -4508,7 +4692,7 @@ class Handler(BaseHTTPRequestHandler):
             }
             save_config(cfg)
             aba_volta = fields.get("aba_atual", "perfil")
-            if aba_volta not in ("perfil", "funcoes", "comandos", "bemvindos", "autorizados", "moderacao", "automod") + (("emojis",) if MOSTRAR_EMOJIS_UI else ()):
+            if aba_volta not in ("perfil", "funcoes", "comandos", "bemvindos", "autorizados", "moderacao", "automod", "servidores") + (("emojis",) if MOSTRAR_EMOJIS_UI else ()):
                 aba_volta = "bemvindos" if pedir_teste else "perfil"
             try:
                 pos_volta = max(0, min(100000, int(fields.get("posicao") or 0)))
